@@ -46,6 +46,10 @@ Verificá la salud de la API pública antes de configurar `VITE_API_BASE_URL`. E
 
 Configurá `CLIENT_ORIGIN` con el origen exacto de la SPA, autorizá el dominio desplegado en Firebase Auth y verificá que ambos componentes apunten al mismo proyecto Firebase del entorno. Aplicá las reglas de Firestore al entorno correspondiente y repetí el recorrido integrado. Guardá las credenciales de Firebase Admin en el entorno de la API.
 
+### Revertir un despliegue
+
+Para revertir un cambio de código en ambos servicios, revertí en `main` el commit que lo introdujo y verificá los despliegues del commit de reversión en Vercel y Render. Si el incidente es de configuración, restaurá en el proveedor los valores conocidos del entorno de prueba, redeplegá el servicio afectado y comprobá la ruta pública del frontend, `/health` y CORS. Los repositorios originales conservan sus despliegues separados.
+
 ## Mantenimiento
 
 Usá [AGENTS.md](AGENTS.md) y la [plantilla del monorepo](.github/pull_request_template.md) para revisar el impacto documental en la raíz, el frontend y la API por cada PR. Para cambios de contrato o despliegue, documentá las dependencias y el orden de integración.
