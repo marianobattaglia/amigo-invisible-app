@@ -1,0 +1,35 @@
+.message {
+  position: relative;
+}
+
+.message.me {
+  padding-right: 40px; /* Espacio para la hora */
+  min-width: 10px;
+}
+
+.message.other {
+  padding-right: 40px; /* Espacio para la hora */
+  min-width: 10px;
+}
+
+/* .message.other {
+  padding-left: 40px;
+} */
+
+.message.me .message-time {
+  position: absolute;
+  bottom: 1px;
+  right: 5px;
+  font-size: 0.7em;
+  color: #FFFFFF;
+  opacity: 50%;
+}
+
+.message.other .message-time {
+  position: absolute;
+  bottom: 1px;
+  right: 8px;
+  font-size: 0.7em;
+  color: #213547;
+  opacity: 50%;
+}

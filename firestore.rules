@@ -1,0 +1,39 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Allow reading group data if the user is a participant
+    match /groups/{groupId} {
+      allow read: if request.auth != null && exists(/databases/$(database)/documents/groups/$(groupId)/participants/$(request.auth.uid));
+      allow list: if request.auth != null; // Allows querying groups
+      allow create: if request.auth != null; // Allow any authenticated user to create a group
+      
+      // Allow owner to update/delete the group
+      allow update, delete: if request.auth != null && request.auth.uid == resource.data.ownerId;
+
+      // Participants can be read by other participants, and created/deleted by the owner
+      match /participants/{userId} {
+        allow read: if request.auth != null && exists(/databases/$(database)/documents/groups/$(groupId)/participants/$(request.auth.uid));
+        allow create, delete: if request.auth != null && request.auth.uid == get(/databases/$(database)/documents/groups/$(groupId)).data.ownerId;
+      }
+
+      // Assignments can only be read by the specific giver or receiver involved
+      match /assignments/{assignmentId} {
+         allow read: if request.auth != null && (request.auth.uid == resource.data.giverId || request.auth.uid == resource.data.receiverId);
+      }
+
+      // --- CHAT RULES ---
+      // A chat document can be read by its participants
+      match /chats/{chatId} {
+        allow read: if request.auth != null && request.auth.uid in resource.data.participants;
+
+        // Messages can be read by chat participants
+        // Messages can be created by the sender if they are a participant
+        match /messages/{messageId} {
+          allow read: if request.auth != null && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/chats/$(chatId)).data.participants;
+          allow create: if request.auth != null && request.auth.uid == request.resource.data.senderId && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/chats/$(chatId)).data.participants;
+        }
+      }
+    }
+  }
+}
