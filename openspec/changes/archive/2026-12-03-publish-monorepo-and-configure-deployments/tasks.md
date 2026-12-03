@@ -19,5 +19,5 @@
 ### Resultado de la prueba
 
 - El usuario confirmó que funcionó el recorrido con dos cuentas de Google, desde el alta y la unión a un grupo hasta el sorteo, las asignaciones y el chat.
-- El entorno validado usa [Vercel](https://amigo-invisible-app-mb.vercel.app/) y [Render](https://amigo-invisible-app-api.onrender.com/health). Los pasos de reversión figuran en el [README](../../../README.md#revertir-un-despliegue).
+- El entorno validado usa [Vercel](https://amigo-invisible-app-mb.vercel.app/) y [Render](https://amigo-invisible-app-api.onrender.com/health). Los pasos de reversión figuran en el [README](../../../../README.md#revertir-un-despliegue).
 - Verifiqué las ramas principales de los repositorios originales y las respuestas HTTP 200 del frontend original y de /health en la API original.
