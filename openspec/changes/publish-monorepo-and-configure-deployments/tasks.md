@@ -9,8 +9,8 @@
 
 ## 2. Despliegue por aplicación
 
-- [ ] 2.1 Configurar el Web Service Node de Render con la raíz de la API, npm ci, npm start, /health y las variables de un Firebase de prueba. Documentar los ajustes y comprobar que la URL pública responde y que Express escucha en el puerto provisto.
-- [ ] 2.2 Configurar Vercel con la raíz del frontend, el build Vite, sus variables Firebase y la URL de Render. Alinear el origen permitido en Render y el dominio autorizado en Firebase Auth. Documentar los ajustes y verificar el build desplegado, la carga directa de una ruta profunda y el CORS.
+- [x] 2.1 Configurar el Web Service Node de Render con la raíz de la API, npm ci, npm start, /health y las variables de un Firebase de prueba. Documentar los ajustes y comprobar que la URL pública responde y que Express escucha en el puerto provisto.
+- [x] 2.2 Configurar Vercel con la raíz del frontend, el build Vite, sus variables Firebase y la URL de Render. Alinear el origen permitido en Render y el dominio autorizado en Firebase Auth. Documentar los ajustes y verificar el build desplegado, la carga directa de una ruta profunda y el CORS.
 
 ## 3. Verificación integrada
 

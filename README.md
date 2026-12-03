@@ -40,6 +40,8 @@ Conectá ambos proveedores a `marianobattaglia/amigo-invisible-app` y elegí la 
 | Frontend en Vercel | `amigo-invisible-frontend` | Vite, `npm ci`, `npm run build`, salida `dist`. La reescritura a `index.html` permite abrir rutas de la SPA directamente. |
 | API en Render | `amigo-invisible-api` | Web Service Node, `npm ci` para instalar, `npm start` para arrancar y `/health` como ruta de salud. |
 
+El entorno de prueba usa [Vercel](https://amigo-invisible-app-web.vercel.app), [Render](https://amigo-invisible-app-api.onrender.com/health) y el proyecto Firebase `amigo-invisible-app-7d8b0`. Firebase Auth tiene Google habilitado y autoriza el dominio de Vercel. Render almacena la credencial Admin en `FIREBASE_SERVICE_ACCOUNT` y permite el origen de Vercel mediante `CLIENT_ORIGIN`.
+
 Verificá la salud de la API pública antes de configurar `VITE_API_BASE_URL`. En Render las rutas de Express se sirven desde la raíz del servicio.
 
 Configurá `CLIENT_ORIGIN` con el origen exacto de la SPA, autorizá el dominio desplegado en Firebase Auth y verificá que ambos componentes apunten al mismo proyecto Firebase del entorno. Aplicá las reglas de Firestore al entorno correspondiente y repetí el recorrido integrado. Guardá las credenciales de Firebase Admin en el entorno de la API.
