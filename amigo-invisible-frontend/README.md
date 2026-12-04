@@ -66,3 +66,5 @@ En Vercel, elegí `amigo-invisible-frontend` como Root Directory y configurá la
 ## Mantenimiento
 
 Consultá [AGENTS.md](AGENTS.md), la [guía integrada](../README.md) y la [plantilla de PR](../.github/pull_request_template.md).
+
+La ejecución manual **Staging smoke test** comprueba la entrega de HTML para un enlace directo en la web de staging. Las pruebas de acceso autenticado del mismo workflow se ejecutan contra la API de staging.

@@ -79,3 +79,5 @@ Configurá un Web Service Node con `amigo-invisible-api` como Root Directory, `n
 ## Mantenimiento
 
 Consultá [AGENTS.md](AGENTS.md), la [guía integrada](../README.md) y la [plantilla de PR](../.github/pull_request_template.md).
+
+Para la ejecución manual desde GitHub Actions, `test/staging-smoke.mjs` solicita a IAM que firme tres tokens de Firebase para cuentas de prueba, los intercambia por ID tokens y llama a `test/deployed-smoke.mjs`, que verifica acceso y reintentos con tres cuentas ficticias. Al terminar, elimina las cuentas temporales mediante sus propios ID tokens. La identidad de CI solo tiene permiso para firmar en su propia cuenta de servicio de staging. La autenticación federada no usa claves JSON. El resultado registra el intervalo de prueba y deja la verificación de los registros de plataforma como paso separado.
