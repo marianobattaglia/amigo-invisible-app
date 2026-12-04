@@ -78,3 +78,5 @@ Para verificar el sondeo compartido, los errores de red y las claves de reintent
 El workflow **Security checks** ejecuta lint, build y las pruebas del cliente HTTP en los PR. El smoke test de API y la revisión de registros desplegados se documentan en el README de la API.
 
 La ejecución manual **Staging smoke test** comprueba la entrega de HTML para un enlace directo en la web de staging. Las pruebas de acceso autenticado del mismo workflow se ejecutan contra la API de staging.
+
+El control opcional de previews por PR comprueba el estado del despliegue de staging que publica Vercel para el commit del PR. Los previews conservan su protección de acceso.

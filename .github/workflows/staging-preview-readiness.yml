@@ -1,0 +1,29 @@
+name: Staging preview readiness
+
+on:
+  workflow_run:
+    workflows: [Security checks]
+    types: [completed]
+
+permissions:
+  contents: read
+  deployments: read
+  statuses: read
+  pull-requests: read
+  checks: write
+
+jobs:
+  readiness:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.id == github.event.repository.id
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Match staging previews to the current PR commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_STAGING_PREVIEWS_ENABLED: ${{ vars.PR_STAGING_PREVIEWS_ENABLED }}
+        run: node .github/scripts/staging-previews.mjs

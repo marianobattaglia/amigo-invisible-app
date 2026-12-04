@@ -74,3 +74,11 @@ El workflow **Security checks** corre en cada PR y también admite ejecución ma
 Para comprobar una API desplegada, usá el procedimiento de smoke test de la [API](amigo-invisible-api/README.md) con tres cuentas ficticias en un entorno de pruebas. El resultado incluye un intervalo UTC para correlacionar los registros de Render y Vercel. El paso de obtención de registros requiere configurar acceso de lectura o exportarlos desde ambos paneles.
 
 El workflow manual **Staging smoke test** está separado del check del PR. Usa Google Cloud Workload Identity Federation y solo acepta una ejecución de Mariano Battaglia desde la copia del workflow en `main`. Se habilita mediante la variable de GitHub `STAGING_SMOKE_ENABLED=true`. Requiere también la variable `STAGING_FIREBASE_WEB_API_KEY` con la configuración web pública del Firebase de staging.
+
+### Previews por PR
+
+El workflow opcional **Staging preview readiness** usa la versión de confianza del workflow, consulta el deployment de Render y el estado de Vercel publicados en GitHub para el commit vigente de un PR interno hacia `main`. Comprueba `/health` de Render y el estado de despliegue del proyecto de staging en Vercel. Respeta el interruptor `PR_STAGING_PREVIEWS_ENABLED`. El check informa «omitido» si falta un preview válido y queda fuera de los checks obligatorios.
+
+Usá previews del servicio de staging de Render y del proyecto web de staging. El workflow verifica la aplicación oficial de Render, la URL exacta del preview del PR y el estado del bot de Vercel para el proyecto de staging. La verificación de Vercel no necesita acceder al preview protegido. Los previews de Render pueden heredar las variables del servicio base. Los proyectos de producción quedan fuera de la comprobación.
+
+El control previo no usa credenciales de Firebase. El smoke test autenticado sigue siendo manual mientras no se configure el aislamiento para previews y una política OIDC independiente.
