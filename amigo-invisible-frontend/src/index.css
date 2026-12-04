@@ -33,7 +33,7 @@ small { color: inherit; }
 ul, ol { list-style: none; padding: 0; margin: 0; }
 .shell { width: min(100% - 2rem, 68rem); margin-inline: auto; }
 main.shell { padding-block: 1rem 3rem; }
-.topbar { background: var(--cream); border-bottom: 1px solid var(--border); }
+.topbar { position: sticky; top: 0; z-index: 10; background: var(--cream); border-bottom: 1px solid var(--border); }
 .topbar-inner { display: flex; align-items: center; justify-content: space-between; min-height: 4rem; gap: .5rem; }
 .brand { font-size: 1.05rem; font-weight: 700; display: inline-flex; align-items: center; gap: .45rem; }
 .brand span { border-radius: 50%; background: var(--gold); display: grid; place-items: center; width: 1.75rem; height: 1.75rem; }
@@ -168,13 +168,15 @@ fieldset { margin: 0; }
 .countdown strong { font: 700 clamp(3rem, 10vw, 6rem)/1 Georgia, serif; color: var(--berry); display: block; margin-top: .3rem; }
 .countdown-state { font-weight: 700; margin-top: .5rem; }
 .wish { background: var(--rose); }
+.linked-text a { color: #185d83; text-decoration: underline; overflow-wrap: anywhere; }
 .preserve { white-space: pre-wrap; overflow-wrap: anywhere; }
-dialog { width: min(100% - 2rem, 35rem); max-height: 90vh; padding: 1.3rem; color: inherit; background: var(--cream); border: 1px solid var(--border); border-radius: var(--radius); }
+dialog { width: min(100% - 2rem, 35rem); max-height: 90vh; max-height: 90dvh; padding: 1.3rem; color: inherit; background: var(--cream); border: 1px solid var(--border); border-radius: var(--radius); }
 dialog::backdrop { background: #18291fcc; }
 .dialog-actions { justify-content: end; flex-wrap: wrap; }
 .messages { display: grid; align-content: start; gap: .65rem; max-height: 56vh; overflow-y: auto; }
 .message-bubble { width: fit-content; max-width: 85%; padding: .65rem .75rem; background: var(--mint); border-radius: .8rem; }
 .message-bubble.mine { justify-self: end; background: var(--pine); color: white; }
+.message-bubble.mine .linked-text a { color: #fff; }
 .message-time { display: block; text-align: right; font-size: .75rem; margin-top: .1rem; }
 .date-separator { justify-self: center; border-radius: 1rem; padding: .2rem .65rem; background: var(--mint); color: var(--deep-pine); font-size: .8rem; font-weight: 700; text-transform: capitalize; }
 .chat-form { align-items: end; }
@@ -188,15 +190,17 @@ dialog::backdrop { background: #18291fcc; }
 .list-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .6rem; }
 
 /* Keep the composer at the bottom and scroll only the conversation. */
-#root:has(.chat-screen) { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); }
-main.shell:has(.chat-screen) { min-height: 0; padding-bottom: 0; display: flex; flex-direction: column; }
+#root:has(.chat-main) { position: fixed; inset: var(--visible-top, 0px) 0 auto; height: 100dvh; height: var(--visible-height, 100dvh); display: grid; grid-template-rows: auto minmax(0, 1fr); }
+main.shell.chat-main { min-height: 0; padding-bottom: 0; display: flex; flex-direction: column; overflow: hidden; }
 .chat-screen { min-height: 0; flex: 1; width: 100%; max-width: 42.5rem; display: flex; flex-direction: column; }
+.chat-status { min-height: 0; overflow-y: auto; }
 .chat-screen .page-heading { margin-block: .15rem .65rem; }
-.chat-screen h1 { font-size: clamp(1.65rem, 4vw, 2.75rem); }
+.chat-screen h1 { font-size: clamp(1.25rem, 4vw, 2.75rem); line-height: 1.1; }
 .thread { min-height: 0; flex: 1; display: flex; flex-direction: column; gap: .65rem; padding-bottom: 0; border-radius: var(--radius) var(--radius) 0 0; }
 .thread .messages { max-height: none; flex: 1; min-height: 0; overscroll-behavior: contain; }
 .chat-form { flex: none; border-top: 1px solid var(--border); padding-block: .7rem max(.7rem, env(safe-area-inset-bottom)); }
 .chat-form textarea { resize: none; }
+.chat-form textarea { min-width: 0; }
 .recipient-wish { background: var(--mint); }
 .header-actions { display: flex; gap: .45rem; position: relative; }
 .icon-button { position: relative; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--border); background: var(--mint); color: var(--deep-pine); display: grid; place-content: center; }

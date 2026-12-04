@@ -27,6 +27,39 @@ export default function App() {
     });
   }, []);
 
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    let focusTimer: number;
+    const revealFocusedField = () => {
+      const field = document.activeElement;
+      if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) || field.closest('.chat-screen')) return;
+      field.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    };
+    const update = () => {
+      document.documentElement.style.setProperty('--visible-height', `${viewport.height}px`);
+      document.documentElement.style.setProperty('--visible-top', `${viewport.offsetTop}px`);
+      window.clearTimeout(focusTimer);
+      focusTimer = window.setTimeout(revealFocusedField, 100);
+    };
+    const focus = () => {
+      window.clearTimeout(focusTimer);
+      focusTimer = window.setTimeout(revealFocusedField, 350);
+    };
+    update();
+    document.addEventListener('focusin', focus);
+    viewport.addEventListener('resize', update);
+    viewport.addEventListener('scroll', update);
+    return () => {
+      window.clearTimeout(focusTimer);
+      document.removeEventListener('focusin', focus);
+      viewport.removeEventListener('resize', update);
+      viewport.removeEventListener('scroll', update);
+      document.documentElement.style.removeProperty('--visible-height');
+      document.documentElement.style.removeProperty('--visible-top');
+    };
+  }, []);
+
   async function login() {
     if (!auth || !googleProvider) return false;
     setError(null);
@@ -55,7 +88,7 @@ export default function App() {
         }} />}
       </div>
     </header>
-    <main className="shell" id="main-content">
+    <main className={`shell${user && /^\/groups\/[^/]+\/chats(?:\/|$)/.test(pathname) ? ' chat-main' : ''}`} id="main-content">
       {user && <Notice error={error} />}
       {loading ? <Loading /> : <Routes>
         <Route path="/" element={user ? <Home key={user.uid} user={user} /> : welcome} />

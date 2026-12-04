@@ -41,6 +41,12 @@ Habilitá Google en Firebase Authentication y autorizá el dominio de la SPA. En
 
 La SPA usa Firebase Auth para la sesión. Los controles circulares del encabezado abren las notificaciones de chats sin leer y el menú de cuenta, que incluye Cerrar sesión. En el chat, solo se desplazan los mensajes. El campo de escritura y el botón Enviar permanecen al pie de la pantalla. Los separadores agrupan mensajes por día según la zona del navegador y cada burbuja muestra el texto y la hora en formato de 24 horas. Si el destinatario todavía no guardó un deseo, su tarjeta muestra ese estado. El cliente HTTP adjunta el ID token y refresca el chat abierto mediante la API. Los deseos se comparten con la persona asignada para regalar al autor. El presupuesto y la fecha se muestran según los datos del grupo. El contador compara días calendario en la zona del intercambio. El día de la entrega se indica que es hoy, y los días siguientes se muestra Finalizado.
 
+El encabezado permanece visible al desplazarse. Cada chat abre en el mensaje más reciente; si una persona está leyendo mensajes anteriores, las actualizaciones conservan su posición. En móviles el chat se ajusta al área visible que informa el navegador para mantener el compositor accesible al abrir el teclado; los demás formularios intentan desplazar el campo enfocado a la vista. El resultado depende del navegador y del teclado nativo, por lo que debe verificarse en dispositivos reales.
+
+Los deseos pueden incluir direcciones web entre texto libre. Las direcciones HTTP, HTTPS y dominios sin esquema se muestran como enlaces tanto al autor como a quien le regala; al editarlos se conserva el texto original.
+
+Los mensajes de chat también muestran esas direcciones como enlaces, incluso en conversaciones archivadas. Se abren en una pestaña nueva y el texto enviado no se modifica.
+
 ## Adaptación visual
 
 La referencia mobile de UXPilot usa cabeceras verde pino, superficies claras, pasteles para estados y tarjetas, y rojo como énfasis de sorteo. Esos elementos se adaptan en la SPA con una columna en teléfonos y dos paneles a partir de 768 px donde hay listas y acciones relacionadas. El login, los formularios, la invitación y el chat se centran con ancho limitado. El diálogo de deseo usa los controles de foco del navegador.

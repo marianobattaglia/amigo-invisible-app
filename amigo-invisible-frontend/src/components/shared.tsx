@@ -1,5 +1,12 @@
 import { type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { wishParts } from '../wishLinks';
+
+export function LinkedText({ text }: { text: string }) {
+  return <p className="preserve linked-text">{wishParts(text).map((part, index) => part.href
+    ? <a key={index} href={part.href} target="_blank" rel="noopener noreferrer">{part.text}</a>
+    : part.text)}</p>;
+}
 
 export function Notice({ error }: { error?: string | null }) {
   return error ? <p className="error" role="alert">{error}</p> : null;
