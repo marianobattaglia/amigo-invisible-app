@@ -28,6 +28,14 @@ El ejemplo también incluye `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSA
 
 Habilitá Google en Firebase Authentication y autorizá el dominio de la SPA. En la API, configurá `CLIENT_ORIGIN` con el origen exacto de la SPA. La API verifica el ID token de Firebase. Para usar Firebase Auth Emulator en local, configurá `VITE_FIREBASE_AUTH_EMULATOR_URL` con la URL de ese emulador. Usá un proyecto `demo-*` y una URL de emulador HTTP en loopback. La conexión funciona tanto con `npm run dev` como con `npm run build` seguido de `npm run preview` en `localhost`.
 
+### Ejecutar con Firebase emulado
+
+Conservá tu `.env` si ya existe. Para el proyecto de ejemplo, configurá `VITE_FIREBASE_PROJECT_ID=demo-amigo-invisible`, `VITE_FIREBASE_API_KEY=demo-api-key`, `VITE_FIREBASE_AUTH_DOMAIN=demo-amigo-invisible.firebaseapp.com`, `VITE_FIREBASE_APP_ID=demo-app`, `VITE_FIREBASE_AUTH_EMULATOR_URL=http://localhost:19099` y `VITE_API_BASE_URL=http://localhost:4100`. Los valores demo no son credenciales de producción. La API debe usar el mismo proyecto y puerto y conectarse a ambos emuladores.
+
+Desde la raíz del monorepo iniciá Auth y Firestore con `npx --yes firebase-tools@14 emulators:start --project demo-amigo-invisible --config firebase.emulators.json --only auth,firestore`; dejalos activos junto con la API. Desde este directorio, ejecutá `npm ci` y `npm run dev` y abrí `http://localhost:5173/`. El login del emulador requiere que Auth responda en el puerto 19099. Si la aplicación queda cargando, comprobá también la API con `curl -fsS http://localhost:4100/health`.
+
+Para probar el build local, ejecutá `npm run build` seguido de `npm run preview`. Preview usa normalmente `http://localhost:4173`; agregá ese origen a `CLIENT_ORIGIN` de la API y reiniciala. Vite incorpora las variables `VITE_*` al compilar, por lo que debés repetir el build si las cambiás. La [guía integrada](../README.md#entorno-local-con-emuladores) incluye configuración completa, puertos y solución de conflictos.
+
 ## Rutas y datos
 
 | Ruta | Función |
@@ -40,6 +48,8 @@ Habilitá Google en Firebase Authentication y autorizá el dominio de la SPA. En
 | `/groups/:groupId/chats/:chatId` | Conversación de rol con identificador opaco. El historial anterior de pares recíprocos es de solo lectura. |
 
 La SPA usa Firebase Auth para la sesión. Los controles circulares del encabezado abren las notificaciones de chats sin leer y el menú de cuenta, que incluye Cerrar sesión. En el chat, solo se desplazan los mensajes. El campo de escritura y el botón Enviar permanecen al pie de la pantalla. Los separadores agrupan mensajes por día según la zona del navegador y cada burbuja muestra el texto y la hora en formato de 24 horas. Si el destinatario todavía no guardó un deseo, su tarjeta muestra ese estado. El cliente HTTP adjunta el ID token y refresca el chat abierto mediante la API. Los deseos se comparten con la persona asignada para regalar al autor. El presupuesto y la fecha se muestran según los datos del grupo. El contador compara días calendario en la zona del intercambio. El día de la entrega se indica que es hoy, y los días siguientes se muestra Finalizado.
+
+En cada grupo, las tarjetas de chat indican los mensajes sin leer con el mismo estado que la campana. Al confirmar la lectura se actualizan ambos; los cambios desde otra pestaña o dispositivo aparecen en la siguiente consulta periódica exitosa, normalmente cada 20 segundos. Si falla la consulta, se conserva el último estado conocido y se ofrece reintentar.
 
 El encabezado permanece visible al desplazarse. Cada chat abre en el mensaje más reciente; si una persona está leyendo mensajes anteriores, las actualizaciones conservan su posición. En móviles el chat se ajusta al área visible que informa el navegador para mantener el compositor accesible al abrir el teclado; los demás formularios intentan desplazar el campo enfocado a la vista. El resultado depende del navegador y del teclado nativo, por lo que debe verificarse en dispositivos reales.
 

@@ -20,12 +20,54 @@ La copia inicial se preparó desde los commits `3a1088e` del [frontend original]
 1. El navegador inicia sesión con Google mediante Firebase Auth y adjunta el ID token a las solicitudes privadas. El inicio muestra los grupos del usuario y distingue en gris los intercambios vencidos.
 2. El organizador crea un grupo con nombre, presupuesto máximo o aproximado, fecha de intercambio y descripción opcional. En la sala previa puede copiar la invitación y consultar la lista de integrantes. El enlace y el código abren la misma invitación.
 3. El organizador abre el sorteo y elige entre sorteo directo y exclusiones recíprocas. La API valida la pertenencia y confirma las asignaciones en una transacción que también cierra la incorporación.
-4. El grupo sorteado muestra los días restantes, el deseo editable y los chats con el amigo invisible y el destinatario. La API filtra la identidad del remitente anónimo y autoriza la lectura de deseos y mensajes por asignación. La campana del encabezado avisa de chats con mensajes sin leer y abre la conversación correspondiente.
+4. El grupo sorteado muestra los días restantes, el deseo editable y los chats con el amigo invisible y el destinatario. La API filtra la identidad del remitente anónimo y autoriza la lectura de deseos y mensajes por asignación. La campana del encabezado y las tarjetas de chat del grupo indican los mensajes sin leer; al abrir y leer la conversación se actualizan ambos.
 5. La fecha del intercambio se interpreta en la zona horaria del grupo. Los grupos anteriores siguen consultables. Si falta una fecha explícita de intercambio, se indica que está sin definir.
 
 La interfaz es mobile-first y usa paneles en escritorio. [La guía del frontend](amigo-invisible-frontend/README.md) explica la adaptación y [la guía de la API](amigo-invisible-api/README.md) documenta contratos, roles y acceso a Firestore.
 
 ## Desarrollo integrado
+
+### Entorno local con emuladores
+
+Este recorrido usa datos de prueba en Firebase Emulator Suite y evita conectarse a un proyecto Firebase real. Necesitás Node.js 20.19+ de la rama 20, 22.12+ o 24, npm y Java instalado para el emulador de Firestore. Usá Node 24 si Firebase CLI advierte que tu versión de Node no es compatible.
+
+1. Instalá las dependencias de cada aplicación con `npm ci` en `amigo-invisible-api` y en `amigo-invisible-frontend`. Creá sus archivos `.env` desde `env.example` solo si aún no existen; no sobrescribas una configuración existente.
+2. Para este ejemplo, configurá en `amigo-invisible-api/.env`:
+
+   ```dotenv
+   PORT=4100
+   CLIENT_ORIGIN=http://localhost:5173
+   GCLOUD_PROJECT=demo-amigo-invisible
+   FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:19099
+   FIRESTORE_EMULATOR_HOST=127.0.0.1:18080
+   ```
+
+   Quitá o comentá las credenciales de servicio y de ADC que hubieras configurado explícitamente para otro entorno. Los hosts de emulador no llevan `http://`.
+3. Configurá en `amigo-invisible-frontend/.env` valores de ejemplo coherentes con el proyecto demo:
+
+   ```dotenv
+   VITE_FIREBASE_API_KEY=demo-api-key
+   VITE_FIREBASE_AUTH_DOMAIN=demo-amigo-invisible.firebaseapp.com
+   VITE_FIREBASE_PROJECT_ID=demo-amigo-invisible
+   VITE_FIREBASE_APP_ID=demo-app
+   VITE_FIREBASE_AUTH_EMULATOR_URL=http://localhost:19099
+   VITE_API_BASE_URL=http://localhost:4100
+   ```
+
+4. Desde la raíz, iniciá Auth y Firestore y dejá esta terminal abierta:
+
+   ```sh
+   npx --yes firebase-tools@14 emulators:start --project demo-amigo-invisible --config firebase.emulators.json --only auth,firestore
+   ```
+
+   Esperá a que estén listos. El archivo de configuración usa Auth en `127.0.0.1:19099` y Firestore en `127.0.0.1:18080`.
+5. En otra terminal, desde `amigo-invisible-api`, ejecutá `npm run dev` o `npm start`. Comprobá `curl -fsS http://localhost:4100/health`: verifica el servidor HTTP, no la conexión con los emuladores.
+6. En una tercera terminal, desde `amigo-invisible-frontend`, ejecutá `npm run dev` y abrí `http://localhost:5173/`. Para probar el build de producción, ejecutá `npm run build` y luego `npm run preview`; si usa `http://localhost:4173`, agregá ese origen a `CLIENT_ORIGIN` y reiniciá la API.
+7. Iniciá sesión con cuentas de prueba del emulador y realizá el recorrido con dos cuentas, por ejemplo usando una ventana privada para la segunda. Al detener los emuladores con `Ctrl+C`, los datos no se conservan salvo que se configure su importación y exportación.
+
+Si el frontend queda cargando, verificá que los tres procesos sigan activos, que `VITE_API_BASE_URL` coincida con `PORT` y que Auth y Firestore estén listos. Si el login intenta abrir el puerto 19099 y no responde, verificá Auth. Si Firebase informa que un puerto está ocupado, usá `lsof -nP -iTCP:18080 -sTCP:LISTEN` (o el puerto indicado), identificá el proceso y detenelo solo si corresponde a un emulador que ya no necesitás; luego reiniciá los emuladores. Cambiar un puerto también requiere actualizar sus variables de entorno correspondientes.
+
+### Proyecto Firebase de desarrollo
 
 1. Usá un mismo proyecto Firebase de desarrollo para los dos componentes. Habilitá Google como proveedor de Authentication, autorizá el dominio del frontend local y configurá Firestore con las reglas de esta carpeta en ese entorno.
 2. Desde `amigo-invisible-api`, seguí la configuración de su README, ejecutá `npm ci` y luego `npm run dev`. La API usa el puerto 4000 y permite el origen `http://localhost:5173` por defecto. Comprobá el arranque con `curl -fsS http://localhost:4000/health`.

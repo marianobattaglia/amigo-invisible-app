@@ -1,42 +1,13 @@
-import { useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { getNotifications, type ChatNotification } from '../api/groups';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useNotifications } from '../notificationContext';
 
 export function HeaderActions({ name, onSignOut }: { name: string | null; onSignOut: () => void }) {
   const [panel, setPanel] = useState<'notifications' | 'account'>();
-  const [notices, setNotices] = useState<ChatNotification[]>([]);
-  const [loaded, setLoaded] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const { pathname } = useLocation();
-
-  useEffect(() => {
-    const controller = new AbortController();
-    let pending = false;
-    let request = 0;
-    const refresh = () => {
-      if (pending || controller.signal.aborted) return;
-      pending = true;
-      const current = ++request;
-      void getNotifications(controller.signal).then((result) => {
-        if (controller.signal.aborted || current !== request) return;
-        setNotices(result);
-        setLoaded(true);
-        setFailed(false);
-      }, () => {
-        if (!controller.signal.aborted && current === request) setFailed(true);
-      }).finally(() => { pending = false; });
-    };
-    refresh();
-    const interval = window.setInterval(refresh, 20_000);
-    window.addEventListener('chat-read', refresh);
-    return () => {
-      controller.abort();
-      window.clearInterval(interval);
-      window.removeEventListener('chat-read', refresh);
-    };
-  }, [pathname, panel]);
+  const { notices, loaded, failed, refresh } = useNotifications();
 
   function toggle(next: typeof panel) {
+    if (next === 'notifications' && panel !== next) refresh();
     setPanel(panel === next ? undefined : next);
   }
 

@@ -8,6 +8,7 @@ import { GroupView } from './components/GroupViews';
 import { ChatView } from './components/ChatView';
 import { HeaderActions } from './components/HeaderActions';
 import { Loading, Notice } from './components/shared';
+import { NotificationsProvider } from './notifications';
 
 export default function App() {
   const { pathname } = useLocation();
@@ -79,7 +80,7 @@ export default function App() {
   const access = { run: login, busy: busy || !auth, error };
   const welcome = <Welcome login={access} />;
 
-  return <>
+  return <NotificationsProvider key={user?.uid ?? 'signed-out'} enabled={Boolean(user)}>
     <header className="topbar">
       <div className="shell topbar-inner">
         <Link className="brand" to="/"><span aria-hidden="true">✦</span> Amigo Invisible</Link>
@@ -100,5 +101,5 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>}
     </main>
-  </>;
+  </NotificationsProvider>;
 }
