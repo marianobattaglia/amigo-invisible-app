@@ -15,7 +15,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import dotenv from 'dotenv';
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
 /**
  * Intenta leer el Service Account desde `FIREBASE_SERVICE_ACCOUNT` (JSON directo).
@@ -29,8 +29,8 @@ function parseServiceAccountFromJsonEnv() {
       obj.private_key = obj.private_key.replace(/\n/g, '\n');
     }
     return obj;
-  } catch (e) {
-    console.error('FIREBASE_SERVICE_ACCOUNT JSON inválido:', e.message);
+  } catch {
+    console.error('[Firebase] Configuración JSON inválida');
     return null;
   }
 }
@@ -48,8 +48,8 @@ function parseServiceAccountFromBase64Env() {
       obj.private_key = obj.private_key.replace(/\n/g, '\n');
     }
     return obj;
-  } catch (e) {
-    console.error('FIREBASE_SERVICE_ACCOUNT_BASE64 inválido:', e.message);
+  } catch {
+    console.error('[Firebase] Configuración base64 inválida');
     return null;
   }
 }
@@ -70,9 +70,8 @@ if (!initialized) {
     initializeApp({ credential: applicationDefault() });
     initialized = true;
     console.log('[Firebase] Inicializado con Application Default Credentials');
-  } catch (e) {
-    console.error('[Firebase] No se pudo inicializar. Configurá una de las opciones (JSON env, Base64 env o GOOGLE_APPLICATION_CREDENTIALS).', e.message);
-    throw e;
+  } catch {
+    throw new Error('No se pudo inicializar Firebase Admin.');
   }
 }
 

@@ -5,8 +5,11 @@ export function Notice({ error }: { error?: string | null }) {
   return error ? <p className="error" role="alert">{error}</p> : null;
 }
 
-export function Loading({ error }: { error?: string }) {
-  return error ? <Notice error={error} /> : <p role="status">Cargando…</p>;
+export function Loading({ error, retry, slow }: { error?: string; retry?: () => void; slow?: boolean }) {
+  return error ? <>
+    <Notice error={error} />
+    {retry && <button type="button" className="button white" onClick={retry}>Reintentar</button>}
+  </> : <p role="status">{slow ? 'Cargando… Esto puede tardar un poco.' : 'Cargando…'}</p>;
 }
 
 export function Hero({ title, children, icon }: { title: string; children?: ReactNode; icon?: string }) {
