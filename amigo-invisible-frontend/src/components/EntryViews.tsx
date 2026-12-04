@@ -1,4 +1,4 @@
-import { errorText, useCalendarClock, useResource } from '../resource';
+import { errorText, useCalendarClock, useResource, useSlowOperation, useOperationSignal } from '../resource';
 import { useCallback, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { User } from 'firebase/auth';
@@ -57,7 +57,7 @@ export function Home({ user }: { user: User }) {
     <div className="layout">
       <section aria-labelledby="groups-title">
         <h2 id="groups-title">Tus grupos</h2>
-        {!groups?.data ? <Loading error={groups?.error} /> : groups.data.length === 0
+        {!groups?.data ? <Loading error={groups.error} retry={groups.retry} slow={groups.slow} /> : groups.data.length === 0
           ? <div className="panel empty"><span aria-hidden="true">🎁</span><h3>Todavía no tenés grupos</h3><p>Creá un intercambio o usá una invitación para sumarte.</p></div>
           : <ul className="group-list">{groups.data.map((group) => {
             const days = remainingDays(group, now);
@@ -92,6 +92,8 @@ export function CreateGroup({ user }: { user: User }) {
   const [fields, setFields] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
+  const slow = useSlowOperation(pending);
+  const startOperation = useOperationSignal();
   const navigate = useNavigate();
   const zone = currentZone();
 
@@ -118,11 +120,14 @@ export function CreateGroup({ user }: { user: User }) {
       document.getElementById(Object.keys(invalid)[0])?.focus();
       return;
     }
+    if (pending) return;
+    const signal = startOperation();
     setPending(true);
     try {
-      const group = await createGroup(values);
+      const group = await createGroup(values, signal);
       navigate(`/groups/${group.id}`);
     } catch (exception) {
+      if (signal.aborted) return;
       if (exception instanceof ApiError) setFields(exception.fields);
       setError(errorText(exception));
     } finally {
@@ -152,29 +157,35 @@ export function CreateGroup({ user }: { user: User }) {
       <label htmlFor="description">Descripción <small>(opcional)</small></label>
       <textarea id="description" name="description" rows={3} maxLength={2000} {...feedback('description')} />{fieldError('description')}
       <Notice error={error} />
-      <button className="button" disabled={pending}>{pending ? 'Creando…' : 'Crear grupo'}</button>
+      <button className="button" aria-live="polite" disabled={pending}>{slow ? 'Cargando… Esto puede tardar un poco.' : pending ? 'Creando…' : 'Crear grupo'}</button>
     </form>
   </div>;
 }
 
 export function InvitationView({ user, login }: { user: User | null; login: Login }) {
   const { code = '' } = useParams();
-  const load = useCallback(() => getInvitation(code), [code]);
+  const load = useCallback((signal: AbortSignal) => getInvitation(code, signal), [code]);
   const preview = useResource(`${code}:${user?.uid ?? ''}`, load);
   const [name, setName] = useState('');
   const [pending, setPending] = useState(false);
+  const slow = useSlowOperation(pending);
+  const startOperation = useOperationSignal();
   const [error, setError] = useState('');
   const navigate = useNavigate();
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError('');
+    if (pending) return;
+    const signal = startOperation();
     setPending(true);
     try {
       if (!user && !(await login.run())) return;
-      await joinGroup(code, name);
+      signal.throwIfAborted();
+      await joinGroup(code, name, signal);
       navigate(`/groups/${code}`, { replace: true });
     } catch (exception) {
+      if (signal.aborted) return;
       setError(errorText(exception));
     } finally {
       setPending(false);
@@ -183,7 +194,7 @@ export function InvitationView({ user, login }: { user: User | null; login: Logi
 
   return <div className="narrow">
     <Back to="/" />
-    {!preview?.data ? <Loading error={preview?.error} /> : <>
+    {!preview?.data ? <Loading error={preview.error} retry={preview.retry} slow={preview.slow} /> : <>
       <Hero title={preview.data.name} icon="🎁"><p>Te invitaron a un amigo invisible.</p></Hero>
       <section className="section"><h2>Ya están dentro <span className="tag">{preview.data.names.length}</span></h2><Members names={preview.data.names} /></section>
       {preview.data.alreadyMember ? <Link className="button full" to={`/groups/${code}`}>Abrir grupo</Link>
@@ -191,7 +202,7 @@ export function InvitationView({ user, login }: { user: User | null; login: Logi
         : <form className="panel stack" onSubmit={submit}>
           <label htmlFor="invite-name">Tu nombre <small>(opcional)</small></label>
           <input id="invite-name" value={name} onChange={(event) => setName(event.target.value)} placeholder={user?.displayName ?? 'Nombre visible'} maxLength={100} />
-          <button className="button" disabled={pending || login.busy}>{pending ? 'Uniéndote…' : 'Unirme al grupo'}</button>
+          <button className="button" aria-live="polite" disabled={pending || login.busy}>{slow ? 'Cargando… Esto puede tardar un poco.' : pending ? 'Uniéndote…' : 'Unirme al grupo'}</button>
         </form>}
       <Notice error={error || login.error} />
     </>}

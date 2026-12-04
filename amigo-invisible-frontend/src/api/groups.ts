@@ -12,7 +12,7 @@ export type Group = {
   isDrawDone: boolean;
 };
 export type Participant = { uid: string; name: string };
-export type GroupDetail = Group & { ownerId: string; participants: Participant[] };
+export type GroupDetail = Group & { ownerId: string; viewerId?: string; participants: Participant[] };
 export type Invitation = { name: string; names: string[]; closed: string | null; alreadyMember: boolean };
 export type Wish = { own: string; recipient: string };
 export type Chat = { id: string; name: string; role: 'secret' | 'recipient' | 'archive' };
@@ -31,20 +31,20 @@ const url = (id: string) => `/groups/${encodeURIComponent(id)}`;
 const messages = (id: string, chat: string) => `${url(id)}/chats/${encodeURIComponent(chat)}/messages`;
 const body = (method: string, value: object) => ({ method, body: JSON.stringify(value) });
 
-export const getGroups = () => request<Group[]>('/groups');
-export const getGroup = (id: string) => request<GroupDetail>(url(id));
-export const createGroup = (value: GroupCreateBody) => request<{ id: string }>('/groups', body('POST', value));
-export const getInvitation = (code: string) => request<Invitation>(`/invitations/${encodeURIComponent(code)}`);
-export const joinGroup = (code: string, name: string) => request<{ id: string }>(`${url(code)}/participants`, body('POST', { name }));
-export const drawGroup = (id: string, exclusions: [string, string][]) => request<unknown>(`${url(id)}/draw`, body('POST', { exclusions }));
-export const getWishes = (id: string) => request<Wish>(`${url(id)}/wishes`);
-export const saveWish = (id: string, text: string) => request<{ text: string }>(`${url(id)}/wishes`, body('PUT', { text }));
-export const getChats = (id: string) => request<Chat[]>(`${url(id)}/chats`);
-export const getMessages = (id: string, chat: string) => request<Message[]>(messages(id, chat));
-export const sendMessage = (id: string, chat: string, text: string) => request<Message>(messages(id, chat), body('POST', { text }));
+export const getGroups = (signal?: AbortSignal) => request<Group[]>('/groups', { signal });
+export const getGroup = (id: string, signal?: AbortSignal) => request<GroupDetail>(`${url(id)}?view=private`, { signal });
+export const createGroup = (value: GroupCreateBody, signal?: AbortSignal) => request<{ id: string }>('/groups', { ...body('POST', value), signal });
+export const getInvitation = (code: string, signal?: AbortSignal) => request<Invitation>(`/invitations/${encodeURIComponent(code)}`, { signal });
+export const joinGroup = (code: string, name: string, signal?: AbortSignal) => request<{ id: string }>(`${url(code)}/participants`, { ...body('POST', { name }), signal });
+export const drawGroup = (id: string, exclusions: [string, string][], signal?: AbortSignal) => request<unknown>(`${url(id)}/draw`, { ...body('POST', { exclusions }), signal });
+export const getWishes = (id: string, signal?: AbortSignal) => request<Wish>(`${url(id)}/wishes`, { signal });
+export const saveWish = (id: string, text: string, signal?: AbortSignal) => request<{ text: string }>(`${url(id)}/wishes`, { ...body('PUT', { text }), signal });
+export const getChats = (id: string, signal?: AbortSignal) => request<Chat[]>(`${url(id)}/chats`, { signal });
+export const getMessages = (id: string, chat: string, signal?: AbortSignal) => request<Message[]>(messages(id, chat), { signal });
+export const sendMessage = (id: string, chat: string, text: string, signal?: AbortSignal) => request<Message>(messages(id, chat), { ...body('POST', { text }), signal });
 
 export type ChatNotification = { groupId: string; groupName: string; chatId: string; chatName: string; timestamp: string };
 
-export const getNotifications = () => request<ChatNotification[]>('/notifications');
-export const markChatRead = (id: string, chat: string, messageId: string) =>
-  request<{ cleared: boolean }>(`${url(id)}/chats/${encodeURIComponent(chat)}/read`, body('PUT', { messageId }));
+export const getNotifications = (signal?: AbortSignal) => request<ChatNotification[]>('/notifications', { signal });
+export const markChatRead = (id: string, chat: string, messageId: string, signal?: AbortSignal) =>
+  request<{ cleared: boolean }>(`${url(id)}/chats/${encodeURIComponent(chat)}/read`, { ...body('PUT', { messageId }), signal });

@@ -61,6 +61,18 @@ Conservá las reglas que bloquean el acceso directo y apuntá el frontend y la A
 
 Usá [AGENTS.md](AGENTS.md) y la [plantilla del monorepo](.github/pull_request_template.md) para revisar el impacto documental en la raíz, el frontend y la API por cada PR. Para cambios de contrato o despliegue, documentá las dependencias y el orden de integración.
 
+### Navegación, privacidad y recuperación
+
+Las rutas internas conservan el destino durante el login, con acceso efectivo verificado por la API. Las invitaciones siguen mostrando el nombre del grupo y los nombres visibles. El hilo anónimo usa referencias acotadas a la cuenta y un alias. Los integrantes pueden hacer deducciones por el tamaño del grupo, las asignaciones recíprocas o lo que otros escriben.
+
+El sorteo y la remoción tienen controles transaccionales de rol y estado. El organizador puede reanudar un borrado interrumpido. La finalización por fecha es automática. La SPA comparte la comprobación de salud y muestra feedback de espera durante un arranque lento. Para desplegar este contrato, publicá primero la API y después la SPA. Probá con cuentas de prueba el acceso directo, la expiración y la recuperación tras una interrupción.
+
+### Checks automáticos de seguridad
+
+El workflow **Security checks** corre en cada PR y también admite ejecución manual. Usa Firebase Emulator sin credenciales de producción y verifica permisos, proyecciones privadas, arranque lento e idempotencia.
+
+Para comprobar una API desplegada, usá el procedimiento de smoke test de la [API](amigo-invisible-api/README.md) con tres cuentas ficticias en un entorno de pruebas. El resultado incluye un intervalo UTC para correlacionar los registros de Render y Vercel. El paso de obtención de registros requiere configurar acceso de lectura o exportarlos desde ambos paneles.
+
 El workflow manual **Staging smoke test** está separado del check del PR. Usa Google Cloud Workload Identity Federation y solo acepta una ejecución de Mariano Battaglia desde la copia del workflow en `main`. Se habilita mediante la variable de GitHub `STAGING_SMOKE_ENABLED=true`. Requiere también la variable `STAGING_FIREBASE_WEB_API_KEY` con la configuración web pública del Firebase de staging.
 
 ### Previews por PR

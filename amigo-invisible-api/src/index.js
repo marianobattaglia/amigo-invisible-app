@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import { createHash, randomUUID } from 'node:crypto';
 import { db, adminAuth } from './firebase.js';
+import { performance } from 'node:perf_hooks';
 import { calendarDays, matchParticipants } from './exchange.js';
 
 const app = express();
@@ -10,7 +11,16 @@ const clientOrigins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173')
   .map((origin) => origin.trim())
   .filter(Boolean);
 app.use(cors({ origin: clientOrigins }));
+app.use((_req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  next();
+});
 app.use(express.json());
+app.use((error, _req, res, next) => {
+  if (error.type === 'entity.parse.failed') return res.status(400).json({ error: 'El cuerpo de la solicitud no es válido.' });
+  if (error.type === 'entity.too.large') return res.status(413).json({ error: 'La solicitud es demasiado grande.' });
+  return next(error);
+});
 app.get('/', (_req, res) => res.send('Express on base route'));
 app.get('/health', (_req, res) => res.json({ ok: true, time: new Date().toISOString() }));
 
@@ -23,14 +33,15 @@ class HttpError extends Error {
 }
 
 const route = (handler) => async (req, res, next) => {
+  const started = performance.now();
   try {
     await handler(req, res, next);
   } catch (error) {
-    if (!(error instanceof HttpError)) console.error(error);
-    res.status(error.status || 500).json({
-      error: error instanceof HttpError ? error.message : 'No se pudo completar la operación.',
-      fields: error.fields,
-    });
+    if (error instanceof HttpError) {
+      return res.status(error.status).json({ error: error.message, fields: error.fields });
+    }
+    console.error(JSON.stringify({ event: 'request_failed', route: req.route?.path ?? null, status: 500, durationMs: Math.round(performance.now() - started) }));
+    res.status(500).json({ error: 'No se pudo completar la operación.' });
   }
 };
 
@@ -61,11 +72,17 @@ async function readGroup(group, transaction) {
   return doc.data();
 }
 
-async function member(group, uid) {
-  const data = await readGroup(group);
-  if (!(await participantRef(group, uid).get()).exists) {
-    throw new HttpError(403, 'No pertenecés a este grupo.');
-  }
+async function member(group, uid, transaction) {
+  const data = await readGroup(group, transaction);
+  const ref = participantRef(group, uid);
+  const entry = await (transaction ? transaction.get(ref) : ref.get());
+  if (!entry.exists) throw new HttpError(404, 'El grupo no existe.');
+  return data;
+}
+
+async function organizer(group, uid, transaction, message) {
+  const data = await member(group, uid, transaction);
+  if (data.ownerId !== uid) throw new HttpError(403, message);
   return data;
 }
 
@@ -78,7 +95,6 @@ function summary(id, data) {
 }
 
 app.get('/invitations/:code', route(async (req, res) => {
-  res.set('Cache-Control', 'private, no-store');
   await authenticate(req, false);
   const group = groupRef(req.params.code);
   const data = await readGroup(group);
@@ -93,7 +109,6 @@ app.get('/invitations/:code', route(async (req, res) => {
 
 app.use(route(async (req, res, next) => {
   await authenticate(req);
-  res.set('Cache-Control', 'private, no-store');
   next();
 }));
 
@@ -115,16 +130,44 @@ app.get('/notifications', route(async (req, res) => {
   const groups = (await memberGroups(req.user.uid)).filter((doc) => drawn(doc.data()));
   const entries = await Promise.all(groups.map(async (group) => {
     const pending = await notices(group.ref, req.user.uid).get();
-    return pending.docs.map((doc) => ({
+    const routes = new Map([
+      [opaque(group.id, req.user.uid, 'incoming'), 'Mi amigo invisible'],
+      [opaque(group.id, req.user.uid, 'outgoing'), 'Tu destinatario te escribió'],
+    ]);
+    return pending.docs.filter((doc) => routes.has(doc.id)).map((doc) => ({
       groupId: group.id,
       groupName: group.get('name'),
       chatId: doc.id,
-      chatName: doc.get('chatName'),
+      chatName: routes.get(doc.id),
       timestamp: doc.get('timestamp').toDate().toISOString(),
     }));
   }));
   res.json(entries.flat().sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
 }));
+
+// A receipt and its effect commit together. Unkeyed requests retain the legacy contract.
+async function writeOnce(req, scope, input, write, authorizeReplay) {
+  const key = req.get('Idempotency-Key');
+  if (key && !/^[a-zA-Z0-9_-]{16,128}$/.test(key)) throw new HttpError(400, 'Identificador de operación inválido.');
+  const digest = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+  const receipt = key && db.collection('operationReceipts').doc(digest([req.user.uid, scope, key]));
+  const fingerprint = digest(input);
+  return db.runTransaction(async (tx) => {
+    if (receipt) {
+      const saved = await tx.get(receipt);
+      if (saved.exists) {
+        if (authorizeReplay) await authorizeReplay(tx);
+        if (saved.get('fingerprint') !== fingerprint) throw new HttpError(409, 'La operación ya se usó con otros datos.');
+        return saved.get('result');
+      }
+    }
+    const result = await write(tx);
+    if (receipt) tx.create(receipt, {
+      fingerprint, result, expiresAt: new Date(Date.now() + 7 * 86_400_000),
+    });
+    return result;
+  });
+}
 
 app.post('/groups', route(async (req, res) => {
   const { budget, budgetType, exchangeDate, timeZone, ...input } = req.body ?? {};
@@ -142,20 +185,30 @@ app.post('/groups', route(async (req, res) => {
   if (Object.keys(fields).length) throw new HttpError(400, 'Revisá los campos del grupo.', fields);
 
   const group = db.collection('groups').doc();
-  const batch = db.batch();
-  batch.create(group, {
-    name, budget, budgetType, exchangeDate, timeZone, description,
-    ownerId: req.user.uid, status: 'created', createdAt: new Date(),
+  const result = await writeOnce(req, 'create', [name, ownerName, budget, budgetType, exchangeDate, timeZone, description], (tx) => {
+    tx.create(group, {
+      name, budget, budgetType, exchangeDate, timeZone, description,
+      ownerId: req.user.uid, status: 'created', createdAt: new Date(),
+    });
+    tx.create(participantRef(group, req.user.uid), { name: ownerName, uid: req.user.uid, createdAt: new Date() });
+    return { id: group.id };
   });
-  batch.create(participantRef(group, req.user.uid), { name: ownerName, uid: req.user.uid, createdAt: new Date() });
-  await batch.commit();
-  res.status(201).json({ id: group.id });
+  res.status(201).json(result);
 }));
 
 app.get('/groups/:groupId', route(async (req, res) => {
   const group = groupRef(req.params.groupId);
   const data = await member(group, req.user.uid);
   const roster = await group.collection('participants').get();
+  if (req.query.view === 'private') {
+    const rosterId = (uid) => opaque(group.id, 'roster', uid);
+    return res.json({
+      ...summary(group.id, data),
+      ownerId: rosterId(data.ownerId),
+      viewerId: rosterId(req.user.uid),
+      participants: roster.docs.map((doc) => ({ uid: rosterId(doc.id), name: participant(doc).name })),
+    });
+  }
   res.json({ ...summary(group.id, data), ownerId: data.ownerId, participants: roster.docs.map(participant) });
 }));
 
@@ -183,27 +236,27 @@ app.post('/groups/:groupId/participants', route(async (req, res) => {
 
 app.post('/groups/:groupId/draw', route(async (req, res) => {
   const group = groupRef(req.params.groupId);
-  const count = await db.runTransaction(async (tx) => {
-    const data = await readGroup(group, tx);
-    if (data.ownerId !== req.user.uid) throw new HttpError(403, 'Solo quien organiza puede realizar el sorteo.');
+  const result = await writeOnce(req, ['draw', group.id], req.body?.exclusions ?? [], async (tx) => {
+    const data = await organizer(group, req.user.uid, tx, 'Solo quien organiza puede realizar el sorteo.');
     if (drawn(data) || expired(data)) throw new HttpError(409, 'El sorteo ya está cerrado.');
     const ids = (await tx.get(group.collection('participants'))).docs.map((doc) => doc.id);
     if (ids.length < 2) throw new HttpError(400, 'Necesitás al menos dos integrantes.');
     const exclusions = req.body?.exclusions ?? [];
-    const idsSet = new Set(ids);
+    const references = new Map(ids.flatMap((id) => [[id, id], [opaque(group.id, 'roster', id), id]]));
     if (!Array.isArray(exclusions) || exclusions.some((pair) =>
-      !Array.isArray(pair) || pair.length !== 2 || pair[0] === pair[1] || !pair.every((id) => idsSet.has(id)))) {
+      !Array.isArray(pair) || pair.length !== 2 || !pair.every((id) => references.has(id)) ||
+      references.get(pair[0]) === references.get(pair[1]))) {
       throw new HttpError(400, 'Revisá los participantes de las exclusiones.');
     }
-    const matches = matchParticipants(ids, exclusions);
+    const matches = matchParticipants(ids, exclusions.map((pair) => pair.map((id) => references.get(id))));
     if (!matches) throw new HttpError(422, 'No hay un sorteo posible. Quitá alguna exclusión e intentá de nuevo.');
     for (const [giverId, receiverId] of matches) {
       tx.create(assignments(group).doc(giverId), { giverId, receiverId, chatId: randomUUID(), createdAt: new Date() });
     }
     tx.update(group, { status: 'active', drawDate: new Date() });
-    return matches.size;
-  });
-  res.json({ ok: true, count });
+    return { ok: true, count: matches.size };
+  }, (tx) => organizer(group, req.user.uid, tx, 'Solo quien organiza puede realizar el sorteo.'));
+  res.json(result);
 }));
 
 async function directions(group, uid) {
@@ -251,11 +304,11 @@ function projectMessage(doc, uid) {
 
 app.put('/groups/:groupId/chats/:chatId/read', route(async (req, res) => {
   const group = groupRef(req.params.groupId);
-  await member(group, req.user.uid);
-  const { chatId } = req.params;
-  if (!/^[a-f0-9]{64}$/.test(chatId)) throw new HttpError(404, 'No se encontró el chat.');
-  const notification = notices(group, req.user.uid).doc(chatId);
+  const chat = await authorizedChat(group, req.user.uid, req.params.chatId);
+  if (chat.role === 'archive') throw new HttpError(405, 'Este historial es de solo lectura.');
+  const notification = notices(group, req.user.uid).doc(chat.id);
   const cleared = await db.runTransaction(async (tx) => {
+    await member(group, req.user.uid, tx);
     const current = await tx.get(notification);
     if (!current.exists || current.get('messageId') !== req.body?.messageId) return false;
     tx.delete(notification);
@@ -264,11 +317,16 @@ app.put('/groups/:groupId/chats/:chatId/read', route(async (req, res) => {
   res.json({ cleared });
 }));
 
+async function authorizedChat(group, uid, chatId) {
+  const { incoming, outgoing, archive } = await conversation(group, uid);
+  const chat = [incoming, outgoing, archive].find((entry) => entry?.id === chatId);
+  if (!chat) throw new HttpError(404, 'No se encontró el chat.');
+  return chat;
+}
+
 app.all('/groups/:groupId/chats/:chatId/messages', route(async (req, res) => {
   const group = groupRef(req.params.groupId);
-  const { incoming, outgoing, archive } = await conversation(group, req.user.uid);
-  const chat = [incoming, outgoing, archive].find((entry) => entry?.id === req.params.chatId);
-  if (!chat) throw new HttpError(404, 'No se encontró el chat.');
+  const chat = await authorizedChat(group, req.user.uid, req.params.chatId);
   if (req.method === 'GET') {
     const sources = [chat.ref, chat.history].filter(Boolean);
     const snapshots = await Promise.all(sources.map((ref) => ref.collection('messages').orderBy('timestamp', 'asc').get()));
@@ -280,8 +338,8 @@ app.all('/groups/:groupId/chats/:chatId/messages', route(async (req, res) => {
   if (!message || message.length > 4000) throw new HttpError(400, 'Escribí un mensaje de hasta 4000 caracteres.');
   const timestamp = new Date();
   const entry = chat.ref.collection('messages').doc();
-  await db.runTransaction(async (tx) => {
-    await readGroup(group, tx);
+  const result = await writeOnce(req, ['message', group.id, chat.id], message, async (tx) => {
+    await member(group, req.user.uid, tx);
     const notifyId = opaque(group.id, chat.otherId, chat.otherRole);
     const notification = notices(group, chat.otherId).doc(notifyId);
     const previous = await tx.get(notification);
@@ -294,8 +352,9 @@ app.all('/groups/:groupId/chats/:chatId/messages', route(async (req, res) => {
         chatName: chat.role === 'recipient' ? 'Mi amigo invisible' : 'Tu destinatario te escribió',
       });
     }
-  });
-  res.status(201).json({ id: entry.id, text: message, mine: true, timestamp: timestamp.toISOString() });
+    return { id: entry.id, mine: true, timestamp: timestamp.toISOString() };
+  }, (tx) => member(group, req.user.uid, tx));
+  res.status(201).json({ ...result, text: message });
 }));
 
 app.get('/groups/:groupId/assignments', route(async (req, res) => {
@@ -319,19 +378,19 @@ app.put('/groups/:groupId/wishes', route(async (req, res) => {
   const text = clean(req.body?.text);
   if (typeof req.body?.text !== 'string' || text.length > 4000) throw new HttpError(400, 'Usá hasta 4000 caracteres.');
   const wish = group.collection('wishes').doc(req.user.uid);
-  await db.runTransaction(async (tx) => {
-    await readGroup(group, tx);
+  await writeOnce(req, ['wish', group.id], text, async (tx) => {
+    await member(group, req.user.uid, tx);
     if (text) tx.set(wish, { text });
     else tx.delete(wish);
-  });
+    return { saved: true };
+  }, (tx) => member(group, req.user.uid, tx));
   res.json({ text });
 }));
 
 app.delete('/groups/:groupId/participants/:participantId', route(async (req, res) => {
   const group = groupRef(req.params.groupId);
   await db.runTransaction(async (tx) => {
-    const data = await readGroup(group, tx);
-    if (data.ownerId !== req.user.uid) throw new HttpError(403, 'Solo quien organiza puede quitar integrantes.');
+    const data = await organizer(group, req.user.uid, tx, 'Solo quien organiza puede quitar integrantes.');
     if (drawn(data) || req.params.participantId === data.ownerId) throw new HttpError(409, 'No podés quitar a este integrante.');
     const entry = participantRef(group, req.params.participantId);
     if (!(await tx.get(entry)).exists) throw new HttpError(404, 'Participante no encontrado.');
@@ -346,7 +405,10 @@ app.delete('/groups/:groupId', route(async (req, res) => {
   await db.runTransaction(async (tx) => {
     const doc = await tx.get(group);
     if (!doc.exists) throw new HttpError(404, 'El grupo no existe.');
-    if (doc.get('ownerId') !== req.user.uid) throw new HttpError(403, 'Solo quien organiza puede eliminar el grupo.');
+    if (doc.get('ownerId') !== req.user.uid) {
+      await member(group, req.user.uid, tx);
+      throw new HttpError(403, 'Solo quien organiza puede eliminar el grupo.');
+    }
     tx.update(group, { status: 'deleting' });
   });
   // Keep the authorization record until all descendants are removed so deletion can be retried.
