@@ -23,6 +23,8 @@ La copia inicial se preparó desde los commits `3a1088e` del [frontend original]
 4. El grupo sorteado muestra los días restantes, el deseo editable y los chats con el amigo invisible y el destinatario. La API filtra la identidad del remitente anónimo y autoriza la lectura de deseos y mensajes por asignación. La campana del encabezado y las tarjetas de chat del grupo indican los mensajes sin leer; al abrir y leer la conversación se actualizan ambos.
 5. La fecha del intercambio se interpreta en la zona horaria del grupo. Los grupos anteriores siguen consultables. Si falta una fecha explícita de intercambio, se indica que está sin definir.
 
+El creador puede editar los datos del grupo y posponer una entrega vencida. La API valida permisos y fecha; para desplegar esta función, publicá primero la API y después el frontend compatible.
+
 La interfaz es mobile-first y usa paneles en escritorio. [La guía del frontend](amigo-invisible-frontend/README.md) explica la adaptación y [la guía de la API](amigo-invisible-api/README.md) documenta contratos, roles y acceso a Firestore.
 
 ## Desarrollo integrado

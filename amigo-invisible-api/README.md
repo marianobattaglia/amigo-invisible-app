@@ -57,6 +57,7 @@ Las rutas de grupos requieren `Authorization: Bearer <idToken>` de Firebase Auth
 | `GET /groups` | Grupos del usuario autenticado. |
 | `POST /groups` | `name`, `ownerName`, `budget` positivo, `budgetType` (`maximum` o `approximate`), `exchangeDate` (YYYY-MM-DD), `timeZone` IANA y `description` opcional. Devuelve 201 con `id`. |
 | `GET /groups/:groupId` | Resumen, integrantes, organizador y estado de sorteo para miembros. |
+| `PATCH /groups/:groupId` | Solo el creador. Actualiza parcialmente `name`, `description`, `budget`, `budgetType` o `exchangeDate`; para un grupo sin zona se envía `timeZone` al fijar fecha. Valida los campos y exige fecha igual o posterior a hoy en la zona del grupo. Devuelve el resumen actualizado o 400 con errores por campo. |
 | `GET /groups/:groupId/status` | Estado del grupo para miembros. |
 | `GET /invitations/:code` | Nombre del grupo, nombres visibles, estado de incorporación y pertenencia de la cuenta si hay sesión. |
 | `POST /groups/:groupId/participants` | Nombre visible opcional. La identidad viene del token. Devuelve 201 al ingresar y 200 si ya era miembro. |
