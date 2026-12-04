@@ -8,7 +8,7 @@ Aplicación para crear grupos, sortear quién regala a quién y conversar con la
 | --- | --- |
 | [amigo-invisible-frontend](amigo-invisible-frontend/README.md) | SPA React y TypeScript, inicio de sesión con Google y vistas de grupos y chats. |
 | [amigo-invisible-api](amigo-invisible-api/README.md) | API Express para grupos, participantes, sorteos, asignaciones y mensajes. |
-| [firestore.rules](firestore.rules) | Reglas de acceso directo a Firestore desde el cliente. |
+| [firestore.rules](firestore.rules) | Reglas que reservan el acceso a datos para la API. |
 | [openspec](openspec/) | Planificación y seguimiento de cambios de alcance compartido. |
 
 Los dos proyectos se instalan desde sus respectivas carpetas. Git y OpenSpec se administran desde esta raíz.
@@ -17,19 +17,20 @@ La copia inicial se preparó desde los commits `3a1088e` del [frontend original]
 
 ## Arquitectura y recorrido
 
-1. El navegador inicia sesión con Google mediante Firebase Auth. La pantalla de inicio usa el UID de la sesión para pedir a la API los grupos del usuario.
-2. Al crear un grupo, la API guarda el presupuesto y la fecha opcionales e incorpora al creador como participante. El ID del grupo es su código. Otro usuario puede unirse con ese código desde el inicio.
-3. En el detalle se ven los participantes, se copia el código y se inicia el sorteo. La API exige al menos dos participantes, evita autoasignaciones y registra las asignaciones y los chats en Firestore. La API también expone operaciones de baja de grupos y participantes.
-4. Con el sorteo hecho, la pantalla de chats muestra a quién regala el usuario y quién le regala. Cada conversación se identifica por los dos UID ordenados. El cliente escucha los mensajes en Firestore y envía los nuevos mediante la API.
+1. El navegador inicia sesión con Google mediante Firebase Auth y adjunta el ID token a las solicitudes privadas. El inicio muestra los grupos del usuario y distingue en gris los intercambios vencidos.
+2. El organizador crea un grupo con nombre, presupuesto máximo o aproximado, fecha de intercambio y descripción opcional. En la sala previa puede copiar la invitación y consultar la lista de integrantes. El enlace y el código abren la misma invitación.
+3. El organizador abre el sorteo y elige entre sorteo directo y exclusiones recíprocas. La API valida la pertenencia y confirma las asignaciones en una transacción que también cierra la incorporación.
+4. El grupo sorteado muestra los días restantes, el deseo editable y los chats con el amigo invisible y el destinatario. La API filtra la identidad del remitente anónimo y autoriza la lectura de deseos y mensajes por asignación. La campana del encabezado avisa de chats con mensajes sin leer y abre la conversación correspondiente.
+5. La fecha del intercambio se interpreta en la zona horaria del grupo. Los grupos anteriores siguen consultables. Si falta una fecha explícita de intercambio, se indica que está sin definir.
 
-Firebase Admin realiza las operaciones de Express. Las reglas del SDK cliente y los controles HTTP son capas distintas. Las reglas limitan las lecturas de chats y mensajes a sus participantes. La referencia de la API detalla el control de acceso actual de las rutas HTTP.
+La interfaz es mobile-first y usa paneles en escritorio. [La guía del frontend](amigo-invisible-frontend/README.md) explica la adaptación y [la guía de la API](amigo-invisible-api/README.md) documenta contratos, roles y acceso a Firestore.
 
 ## Desarrollo integrado
 
 1. Usá un mismo proyecto Firebase de desarrollo para los dos componentes. Habilitá Google como proveedor de Authentication, autorizá el dominio del frontend local y configurá Firestore con las reglas de esta carpeta en ese entorno.
 2. Desde `amigo-invisible-api`, seguí la configuración de su README, ejecutá `npm ci` y luego `npm run dev`. La API usa el puerto 4000 y permite el origen `http://localhost:5173` por defecto. Comprobá el arranque con `curl -fsS http://localhost:4000/health`.
 3. Desde `amigo-invisible-frontend`, seguí su README, configurá las variables públicas de Firebase y ejecutá `npm ci` y `npm run dev`. Si cambian los puertos, ajustá `VITE_API_BASE_URL` en el frontend y `CLIENT_ORIGIN` en la API.
-4. Con dos cuentas de desarrollo, creá un grupo, uní la segunda cuenta por código, ejecutá el sorteo y verificá que ambas cuentas puedan abrir su asignación y que los mensajes se actualicen en tiempo real.
+4. Con dos cuentas de desarrollo, creá un grupo, uní la segunda cuenta desde el enlace y confirmá el sorteo. Verificá que ambas cuentas puedan escribir en sus dos chats, que el deseo llegue a quien corresponde y que el ID del amigo invisible quede fuera de las respuestas. Contrastá el recorrido en mobile y escritorio, con un grupo histórico y con una fecha vencida.
 
 ## Despliegue
 
@@ -46,9 +47,15 @@ Verificá la salud de la API pública antes de configurar `VITE_API_BASE_URL`. E
 
 Configurá `CLIENT_ORIGIN` con el origen exacto de la SPA, autorizá el dominio desplegado en Firebase Auth y verificá que ambos componentes apunten al mismo proyecto Firebase del entorno. Aplicá las reglas de Firestore al entorno correspondiente y repetí el recorrido integrado. Guardá las credenciales de Firebase Admin en el entorno de la API.
 
+### Publicar el cambio de contrato
+
+1. Probá el frontend, la API y las reglas juntos en un entorno de desarrollo, con grupos históricos. Prepará el build de Vercel apuntando a la API de Render correspondiente y comprobá la ruta de invitación como enlace directo.
+2. Coordiná una ventana de publicación para cambiar las reglas, la API y la SPA. Aplicá primero las reglas de Firestore, que cierran las lecturas directas. Publicá enseguida la API autenticada en Render y el build compatible en Vercel. Durante el intervalo, los clientes de la versión anterior pueden perder acceso a mensajes o grupos.
+3. Recargá la SPA y verificá login, CORS, `/health`, invitación, sorteo, deseos y ambos chats. Confirmá que las reglas instaladas bloquean las consultas de asignaciones y mensajes desde el SDK cliente.
+
 ### Revertir un despliegue
 
-Para revertir un cambio de código en ambos servicios, revertí en `main` el commit que lo introdujo y verificá los despliegues del commit de reversión en Vercel y Render. Si el incidente es de configuración, restaurá en el proveedor los valores conocidos del entorno de prueba, redeplegá el servicio afectado y comprobá la ruta pública del frontend, `/health` y CORS. Los repositorios originales conservan sus despliegues separados.
+Conservá las reglas que bloquean el acceso directo y apuntá el frontend y la API a una pareja de versiones compatible con la autenticación y el chat privado. Si es la primera publicación de este contrato y todavía no existe otra pareja compatible, corregí y redeplegá el primer build compatible. Los datos nuevos y los históricos se conservan en Firestore.
 
 ## Mantenimiento
 

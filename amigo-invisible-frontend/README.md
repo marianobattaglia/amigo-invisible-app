@@ -26,24 +26,42 @@ Antes de iniciar Vite, completá `.env` con la configuración de la aplicación 
 
 El ejemplo también incluye `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID` y `VITE_FIREBASE_MEASUREMENT_ID`. La inicialización actual usa las cuatro variables de Firebase de la tabla. Las variables `VITE_*` quedan expuestas al navegador. Las credenciales de Admin pertenecen al entorno de la API.
 
-Habilitá Google en Firebase Authentication y autorizá el dominio de la SPA. En la API, configurá `CLIENT_ORIGIN` con el origen exacto de la SPA. Para leer los mensajes, el usuario debe integrar el chat según las reglas de Firestore del entorno.
+Habilitá Google en Firebase Authentication y autorizá el dominio de la SPA. En la API, configurá `CLIENT_ORIGIN` con el origen exacto de la SPA. La API verifica el ID token de Firebase. Para usar Firebase Auth Emulator en local, configurá `VITE_FIREBASE_AUTH_EMULATOR_URL` con la URL de ese emulador. Usá un proyecto `demo-*` y una URL de emulador HTTP en loopback. La conexión funciona tanto con `npm run dev` como con `npm run build` seguido de `npm run preview` en `localhost`.
 
 ## Rutas y datos
 
 | Ruta | Función |
 | --- | --- |
-| `/` | Lista de grupos del usuario, creación y unión por código. |
-| `/groups/:groupId` | Detalle del grupo, código para compartir, participantes y sorteo. |
-| `/groups/:groupId/chats` | Acceso a los chats de quien da y quien recibe el regalo. |
-| `/groups/:groupId/chats/:chatId` | Conversación y envío de mensajes. |
+| `/` | Bienvenida con Google o inicio con grupos, creación y unión por código o enlace. |
+| `/groups/new` | Formulario de nombre, organizador, presupuesto, fecha de intercambio y descripción. |
+| `/unirse/:code` | Vista previa con nombre del grupo e integrantes. La ruta conserva la invitación durante el login. |
+| `/groups/:groupId` | Sala previa con enlace e integrantes, o grupo sorteado con cuenta regresiva, deseo editable y chats. |
+| `/groups/:groupId/draw` | Sorteo directo o configuración de exclusiones entre pares, disponible para el organizador. |
+| `/groups/:groupId/chats/:chatId` | Conversación de rol con identificador opaco. El historial anterior de pares recíprocos es de solo lectura. |
 
-`src/App.tsx` observa la sesión de Firebase Auth y usa el popup de Google para iniciar sesión. `src/api/client.ts` construye las solicitudes HTTP con la base configurada y `src/api/groups.ts` reúne las llamadas y tipos del contrato. La conversación usa una suscripción directa a Firestore en `groups/{groupId}/chats/{chatId}/messages`, ordenada por `timestamp`. El envío usa el endpoint HTTP de mensajes.
+La SPA usa Firebase Auth para la sesión. Los controles circulares del encabezado abren las notificaciones de chats sin leer y el menú de cuenta, que incluye Cerrar sesión. En el chat, solo se desplazan los mensajes. El campo de escritura y el botón Enviar permanecen al pie de la pantalla. Los separadores agrupan mensajes por día según la zona del navegador y cada burbuja muestra el texto y la hora en formato de 24 horas. Si el destinatario todavía no guardó un deseo, su tarjeta muestra ese estado. El cliente HTTP adjunta el ID token y refresca el chat abierto mediante la API. Los deseos se comparten con la persona asignada para regalar al autor. El presupuesto y la fecha se muestran según los datos del grupo. El contador compara días calendario en la zona del intercambio. El día de la entrega se indica que es hoy, y los días siguientes se muestra Finalizado.
+
+## Adaptación visual
+
+La referencia mobile de UXPilot usa cabeceras verde pino, superficies claras, pasteles para estados y tarjetas, y rojo como énfasis de sorteo. Esos elementos se adaptan en la SPA con una columna en teléfonos y dos paneles a partir de 768 px donde hay listas y acciones relacionadas. El login, los formularios, la invitación y el chat se centran con ancho limitado. El diálogo de deseo usa los controles de foco del navegador.
+
+| Vista mobile de referencia | Integración |
+| --- | --- |
+| Bienvenida | Cabecera de fiestas, tarjetas de grupos y acciones de creación y unión. |
+| Crear grupo | Formulario centrado con modalidad y monto en una fila. |
+| Grupo previo | Invitación verde pino y lista de integrantes con distintivos. |
+| Sorteo | Opciones de modalidad, participantes y botón rojo. |
+| Guía de exclusiones | Ayuda desplegable junto a las opciones y restricciones por integrante. |
+| Invitación | Cabecera con regalo, listado y acción para unirse. |
+| Grupo sorteado | Cuenta regresiva, tarjeta de deseo y dos accesos de chat. |
+
+La bienvenida con Google aplica la misma cabecera y paleta. El mínimo para sortear es de dos integrantes según OpenSpec.
 
 ## Verificación y despliegue
 
-Ejecutá `npm run lint` y `npm run build` desde este directorio. Usá `npm run preview` para revisar localmente el contenido generado en `dist/`. Con Firebase y la API configurados, probá inicio de sesión, creación, unión por código, sorteo y chat con dos cuentas de desarrollo.
+Ejecutá `npm run lint` y `npm run build` desde este directorio. Usá `npm run preview` para revisar localmente el contenido generado en `dist/`. Con Firebase y la API configurados, probá inicio de sesión, creación, unión por código y enlace, sorteo con y sin exclusiones, deseo y chats con dos cuentas de desarrollo.
 
-En Vercel, elegí `amigo-invisible-frontend` como Root Directory y configurá las variables del frontend antes del build, incluida la base efectiva de la API con su prefijo público si corresponde. `vercel.json` reescribe las rutas a `index.html`. Probá abrir directamente una ruta de grupo y autorizá el dominio desplegado en Firebase Auth y como origen en la API.
+En Vercel, elegí `amigo-invisible-frontend` como Root Directory y configurá las variables del frontend antes del build, incluida la base efectiva de la API con su prefijo público si corresponde. `vercel.json` reescribe las rutas a `index.html`. Probá abrir directamente una ruta de invitación y una ruta de grupo y autorizá el dominio desplegado en Firebase Auth y como origen en la API.
 
 ## Mantenimiento
 

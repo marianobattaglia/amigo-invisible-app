@@ -20,14 +20,15 @@ Antes de iniciar la API, elegí la configuración de credenciales en `.env`. Fir
 2. `FIREBASE_SERVICE_ACCOUNT_BASE64`, con el mismo JSON codificado en Base64.
 3. Application Default Credentials, con `GOOGLE_APPLICATION_CREDENTIALS` apuntando a un archivo fuera del repositorio o con la identidad que provea el entorno.
 
-Base64 conserva el contenido de la credencial. Mantené las tres variantes fuera de Git y del frontend. Usá el mismo proyecto Firebase que la SPA. `CLIENT_ORIGIN` admite un origen y por defecto usa `http://localhost:5173`. `PORT` usa 4000 por defecto en local.
+Base64 conserva el contenido de la credencial. Mantené las tres variantes fuera de Git y del frontend. Usá el mismo proyecto Firebase que la SPA. `CLIENT_ORIGIN` admite orígenes exactos separados por coma y por defecto usa `http://localhost:5173`. Para desarrollo y preview locales en paralelo, usá `http://localhost:5173,http://localhost:4173`. `PORT` usa 4000 por defecto en local.
 
 ## Verificación local
 
 ```sh
 node --check src/index.js
 node --check src/firebase.js
-node --check src/utils.js
+node --check src/exchange.js
+node --test test/exchange.test.js
 node --check api/index.js
 curl -fsS http://localhost:4000/health
 ```
@@ -36,38 +37,40 @@ curl -fsS http://localhost:4000/health
 
 ## Contrato HTTP
 
-Las rutas de la tabla son relativas a la base HTTP. Las solicitudes con cuerpo usan JSON. Los errores de las rutas JSON se devuelven como `{ error }`, con 400 para validaciones explícitas, 404 cuando la ruta comprueba que falta un recurso y 500 para errores de operación.
+Las rutas de grupos requieren `Authorization: Bearer <idToken>` de Firebase Auth. La vista previa de invitación admite acceso anónimo y acepta un token para saber si la persona ya integra el grupo. Los errores son JSON con `error`. Una creación inválida puede incluir `fields` para mostrar errores junto a los inputs.
 
-| Método y ruta | Entrada | Respuesta exitosa |
-| --- | --- | --- |
-| `GET /` | — | 200, texto `Express on base route`. |
-| `GET /health` | — | 200, `{ ok: true, time }` con hora ISO. |
-| `GET /groups` | Query `userId`. | 200, grupos de los que el UID es participante. |
-| `POST /groups` | `name`, `ownerId`; opcionales `budget`, `drawDate` en ISO, `ownerName` y `ownerEmail`. | 201, `{ id }`. El creador se registra como participante. |
-| `GET /groups/:groupId` | ID del grupo. | 200, datos del grupo con `id`, `code`, `participants` e `isDrawDone`. |
-| `GET /groups/:groupId/status` | ID del grupo. | 200, `{ status }`, inicialmente `created` y luego `active`. |
-| `POST /groups/:groupId/participants` | `name`, `uid` y opcionalmente `email`. | 201, `{ id }` con el UID guardado. |
-| `POST /groups/:groupId/draw` | Grupo con al menos dos participantes y sin asignaciones previas. | 200, `{ ok: true, count }`. Crea asignaciones sin autoasignaciones, prepara los chats y activa el grupo. |
-| `GET /groups/:groupId/assignments` | Query `userId`. | 200, `{ receiver, giver }` con datos de ambos participantes. |
-| `GET /chats` | Query `userId`. | 200, chats del UID con `id`, `groupId` y sus datos. |
-| `GET /groups/:groupId/chats/:chatId/messages` | Grupo y chat. | 200, mensajes con ID, ordenados por `timestamp` ascendente. |
-| `POST /groups/:groupId/chats/:chatId/messages` | `senderId` y `text`. | 201, `{ id, senderId, text, timestamp }`. |
-| `DELETE /groups/:groupId` | ID del grupo. | 200, `{ ok: true, deleted: { participants, assignments } }`. Borra el documento del grupo y las dos subcolecciones contabilizadas. |
-| `DELETE /groups/:groupId/participants/:participantId` | Grupo y UID del participante. | 204 sin cuerpo. Borra el participante y la asignación identificada por ese UID. |
+| Método y ruta | Entrada y respuesta |
+| --- | --- |
+| `GET /`, `GET /health` | Diagnóstico público. |
+| `GET /groups` | Grupos del usuario autenticado. |
+| `POST /groups` | `name`, `ownerName`, `budget` positivo, `budgetType` (`maximum` o `approximate`), `exchangeDate` (YYYY-MM-DD), `timeZone` IANA y `description` opcional. Devuelve 201 con `id`. |
+| `GET /groups/:groupId` | Resumen, integrantes, organizador y estado de sorteo para miembros. |
+| `GET /groups/:groupId/status` | Estado del grupo para miembros. |
+| `GET /invitations/:code` | Nombre del grupo, nombres visibles, estado de incorporación y pertenencia de la cuenta si hay sesión. |
+| `POST /groups/:groupId/participants` | Nombre visible opcional. La identidad viene del token. Devuelve 201 al ingresar y 200 si ya era miembro. |
+| `POST /groups/:groupId/draw` | Organizador. Pares recíprocos en `exclusions`, vacíos para sorteo directo. Devuelve `{ ok, count }`, 409 si está cerrado o 422 si no hay solución. |
+| `GET /groups/:groupId/assignments` | Nombre del destinatario propio para un miembro sorteado. |
+| `GET /groups/:groupId/wishes` | Texto del deseo propio y del destinatario. |
+| `PUT /groups/:groupId/wishes` | Guarda `text` en el deseo propio. El texto vacío lo borra. |
+| `GET /groups/:groupId/chats` | Hilos del usuario con `id` opaco, `name` y `role` (`secret`, `recipient` y, si corresponde, `archive`). |
+| `GET /groups/:groupId/chats/:chatId/messages` | Mensajes con `id`, `text`, `mine` y marca temporal ISO. |
+| `POST /groups/:groupId/chats/:chatId/messages` | `text` de hasta 4000 caracteres. Remitente determinado por el token. Los archivos históricos son de solo lectura. |
+| `GET /notifications` | Chats propios con mensajes sin leer, nombre de grupo y etiqueta de rol. |
+| `PUT /groups/:groupId/chats/:chatId/read` | `messageId` del mensaje leído. Borra el aviso solo si sigue correspondiendo a ese mensaje. |
+| `DELETE /groups/:groupId` | Organizador. Borra grupo y subcolecciones. |
+| `DELETE /groups/:groupId/participants/:participantId` | Organizador. Quita otro participante antes del sorteo. |
 
 ## Datos y acceso
 
-| Ruta en Firestore | Campos principales |
-| --- | --- |
-| `groups/{groupId}` | `name`, `budget`, `drawDate`, `ownerId`, `createdAt`, `status`. El ID es el código para unirse. |
-| `groups/{groupId}/participants/{uid}` | `uid`, `name`, `email`, `createdAt`. |
-| `groups/{groupId}/assignments/{giverId}` | `giverId`, `receiverId`, `createdAt`. |
-| `groups/{groupId}/chats/{chatId}` | `participants`, `createdAt`. El ID une los dos UID ordenados con `_`. |
-| `groups/{groupId}/chats/{chatId}/messages/{messageId}` | `senderId`, `text`, `timestamp`. |
+Firebase Admin opera con credenciales del servidor. Las reglas del monorepo impiden acceso directo desde el SDK cliente. La API comprueba pertenencia, rol de organizador, asignaciones y acceso a cada conversación. Los contratos de grupos y chats anteriores que aceptaban UIDs para seleccionar identidad requieren actualizar el cliente junto con la API.
 
-Las bajas HTTP tienen el alcance descrito en el contrato. Los chats y mensajes quedan fuera del borrado del grupo, y la baja de participantes elimina la asignación cuyo documento coincide con el UID.
+`groups/{groupId}` guarda presupuesto y modalidad, `exchangeDate`, `timeZone`, descripción, organizador y estado. Los códigos existentes siguen siendo el ID del documento. `drawDate` representa el sorteo. Los grupos históricos que carecen de `exchangeDate` quedan sin fecha de entrega. La incorporación y el sorteo usan transacciones sobre el grupo y su padrón.
 
-El cliente inicia sesión con Firebase Auth. Las rutas Express actuales toman identificadores del request y carecen de middleware de verificación de ID tokens. Firebase Admin opera con credenciales del servidor. Las reglas de Firestore se aplican al acceso directo del SDK cliente, como la suscripción a mensajes. CORS configura el origen permitido en el navegador.
+Cada envío registra un aviso por chat bajo el participante receptor en la misma transacción. El aviso proyecta el rol y un identificador opaco. La campana se activa para mensajes enviados con esta versión.
+
+Las subcolecciones son `participants`, `assignments`, `wishes` y `chats`. Los deseos están indexados por autor y son visibles para el autor y quien le regala. Cada asignación nueva contiene un identificador de chat propio. La API conserva el historial antiguo por pareja y lo muestra con proyecciones privadas. En asignaciones antiguas recíprocas, el historial compartido se consulta por separado y los mensajes nuevos se guardan en dos hilos dirigidos.
+
+Para pruebas con Firebase Emulator Suite, iniciá Auth y Firestore con un proyecto `demo-*`. Antes de iniciar Express, configurá `GCLOUD_PROJECT` con ese ID y `FIREBASE_AUTH_EMULATOR_HOST` y `FIRESTORE_EMULATOR_HOST` con los host y puerto de cada emulador, sin prefijo HTTP. Usá las reglas de la raíz en el emulador de Firestore.
 
 ## Despliegue en Render
 

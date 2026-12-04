@@ -1,0 +1,237 @@
+import { errorText, useCalendarClock, useResource } from '../resource';
+import { useCallback, useRef, useState, type FormEvent } from 'react';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import type { User } from 'firebase/auth';
+import { drawGroup, getChats, getGroup, getWishes, saveWish, type GroupDetail, type Participant } from '../api/groups';
+import { budgetLabel, exchangeLabel, remainingDays } from '../exchange';
+import { Back, Heading, Hero, Loading, Members, Notice } from './shared';
+
+export function GroupView({ user, draw = false }: { user: User; draw?: boolean }) {
+  const { groupId = '' } = useParams();
+  const now = useCalendarClock();
+  const [revision, setRevision] = useState(0);
+  const load = useCallback(() => getGroup(groupId), [groupId]);
+  const group = useResource(`${user.uid}:${groupId}:${revision}`, load);
+  if (!group?.data) return <><Back to="/" /><Loading error={group?.error} /></>;
+  const data = group.data;
+  const ended = (remainingDays(data, now) ?? 0) < 0;
+  if (draw) {
+    if (data.isDrawDone || ended || data.ownerId !== user.uid) return <Navigate to={`/groups/${groupId}`} replace />;
+    return <DrawView key={groupId} group={data} user={user} />;
+  }
+  if (data.isDrawDone) return <DrawnGroup key={groupId} group={data} user={user} now={now} />;
+  return <WaitingGroup key={groupId} group={data} user={user} ended={ended} refresh={() => setRevision((value) => value + 1)} />;
+}
+
+function WaitingGroup({ group, user, ended, refresh }: { group: GroupDetail; user: User; ended: boolean; refresh: () => void }) {
+  const [message, setMessage] = useState('');
+  const url = `${window.location.origin}/unirse/${group.id}`;
+  const canDraw = group.ownerId === user.uid && !ended;
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      setMessage('Enlace copiado.');
+    } catch {
+      setMessage('No se pudo copiar. Podés seleccionar el enlace y copiarlo.');
+    }
+  }
+  return <>
+    <Back to="/" />
+    <Heading title={group.name}><GroupMetadata group={group} /></Heading>
+    {group.description && <p className="description">{group.description}</p>}
+    <div className="layout">
+      <section className="invite-panel panel stack" aria-labelledby="invite-title">
+        <h2 id="invite-title">Invitá a tus amigos</h2>
+        {ended ? <p>El intercambio ya finalizó.</p> : <>
+          <p>Compartí este enlace para que se unan al grupo.</p>
+          <label className="sr-only" htmlFor="invite-link">Enlace de invitación</label>
+          <input id="invite-link" readOnly value={url} onFocus={(event) => event.currentTarget.select()} />
+          <button className="button gold" onClick={() => void copy()}>Copiar link de invitación</button>
+          <p className="copy-status" role="status">{message}</p>
+        </>}
+      </section>
+      <section>
+        <div className="list-heading"><h2>Integrantes <span className="tag">{group.participants.length}</span></h2><button className="button white" onClick={refresh}>Actualizar</button></div>
+        <Members names={group.participants.map(({ name }) => name)}
+          current={group.participants.findIndex(({ uid }) => uid === user.uid)}
+          owner={group.participants.findIndex(({ uid }) => uid === group.ownerId)} />
+        {canDraw && <div className="section">
+          <Link className="button full" to={`/groups/${group.id}/draw`}>Continuar al sorteo →</Link>
+          {group.participants.length < 2 && <p className="muted">Necesitás al menos dos integrantes para sortear.</p>}
+        </div>}
+      </section>
+    </div>
+  </>;
+}
+
+function GroupMetadata({ group }: { group: GroupDetail }) {
+  const budget = budgetLabel(group);
+  const count = group.participants.length;
+  return <p>{exchangeLabel(group)}{budget && ` · ${budget}`} · {count} {count === 1 ? 'integrante' : 'integrantes'}</p>;
+}
+
+function DrawView({ group, user }: { group: GroupDetail; user: User }) {
+  const [restricted, setRestricted] = useState(false);
+  const [pairs, setPairs] = useState<[string, string][]>([]);
+  const [error, setError] = useState('');
+  const [pending, setPending] = useState(false);
+  const navigate = useNavigate();
+
+  function pairKey(first: string, second: string) {
+    return JSON.stringify([first, second].sort());
+  }
+
+  function toggle(first: Participant, second: Participant) {
+    const key = pairKey(first.uid, second.uid);
+    setPairs((previous) => previous.some(([a, b]) => pairKey(a, b) === key)
+      ? previous.filter(([a, b]) => pairKey(a, b) !== key)
+      : [...previous, [first.uid, second.uid]]);
+    setError('');
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (pending) return;
+    setError('');
+    setPending(true);
+    try {
+      await drawGroup(group.id, restricted ? pairs : []);
+      navigate(`/groups/${group.id}`, { replace: true });
+    } catch (exception) {
+      setError(errorText(exception));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const checked = new Set(pairs.map(([a, b]) => pairKey(a, b)));
+  return <>
+    <Back to={`/groups/${group.id}`}>Volver al grupo</Back>
+    <Heading title="Hora del sorteo"><p>{group.participants.length} participantes en {group.name}.</p></Heading>
+    <form className="layout" onSubmit={submit}>
+      <div className="stack">
+        <fieldset className="panel stack">
+          <legend>Modalidad del sorteo</legend>
+          <label className={`option ${restricted ? '' : 'selected'}`}>
+            <input type="radio" name="mode" checked={!restricted} onChange={() => { setRestricted(false); setError(''); }} /> Sorteo directo
+          </label>
+          <label className={`option ${restricted ? 'selected' : ''}`}>
+            <input type="radio" name="mode" checked={restricted} onChange={() => { setRestricted(true); setError(''); }} /> Con exclusiones
+          </label>
+        </fieldset>
+        {restricted && <details className="panel">
+          <summary>¿Cómo funcionan las exclusiones?</summary>
+          <p>Elegí dos personas que no deban regalarse entre sí. Cada exclusión funciona en ambos sentidos. Si el sorteo queda sin solución, podés quitar una exclusión y volver a intentar.</p>
+        </details>}
+      </div>
+      <section className="stack">
+        <h2>Participantes {restricted && <span className="tag">{pairs.length} exclusiones</span>}</h2>
+        {restricted ? <div className="stack">{group.participants.map((person) => (
+          <details className="panel" key={person.uid}>
+            <summary>{person.name}{person.uid === user.uid ? ' (vos)' : ''}</summary>
+            <p>Excluir intercambios con</p>
+            <div className="chips">{group.participants.filter(({ uid }) => uid !== person.uid).map((other) => (
+              <label className="option chip" key={other.uid}>
+                <input type="checkbox" checked={checked.has(pairKey(person.uid, other.uid))} onChange={() => toggle(person, other)} />
+                {other.name}
+              </label>
+            ))}</div>
+          </details>
+        ))}</div> : <Members names={group.participants.map(({ name }) => name)} current={group.participants.findIndex(({ uid }) => uid === user.uid)} />}
+        {group.participants.length < 2 && <p>Necesitás al menos dos integrantes.</p>}
+        <Notice error={error} />
+        <button className="button red" disabled={pending || group.participants.length < 2}>
+          {pending ? 'Sorteando…' : 'Realizar sorteo'}
+        </button>
+      </section>
+    </form>
+  </>;
+}
+
+function DrawnGroup({ group, user, now }: { group: GroupDetail; user: User; now: Date }) {
+  const loadChats = useCallback(() => getChats(group.id), [group.id]);
+  const loadWishes = useCallback(() => getWishes(group.id), [group.id]);
+  const chats = useResource(group.id, loadChats);
+  const wishes = useResource(group.id, loadWishes);
+  const [own, setOwn] = useState<string>();
+  const [draft, setDraft] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const dialog = useRef<HTMLDialogElement>(null);
+  const days = remainingDays(group, now);
+  const current = group.participants.find(({ uid }) => uid === user.uid);
+  const ownText = own ?? wishes?.data?.own ?? '';
+
+  function openWish() {
+    setDraft(ownText);
+    setError('');
+    dialog.current?.showModal();
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setPending(true);
+    setError('');
+    try {
+      const updated = await saveWish(group.id, draft);
+      setOwn(updated.text);
+      dialog.current?.close();
+    } catch (exception) {
+      setError(errorText(exception));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return <>
+    <Back to="/" />
+    <Hero title={group.name}>
+      <p className="welcome-label">{current ? `¡Qué bueno que estés acá, ${current.name}!` : '¡Bienvenido al grupo!'}</p>
+      <GroupMetadata group={group} />
+    </Hero>
+    <div className="layout">
+      <div className="stack">
+        <section className="panel countdown">
+          <h2>Entrega de regalos</h2>
+          {days !== null && days > 0 ? <><strong>{days}</strong><p>{days === 1 ? 'día restante' : 'días restantes'}</p></>
+            : <p className="countdown-state">{days === null ? 'Fecha de intercambio sin definir' : days === 0 ? '¡El intercambio es hoy!' : 'Finalizado'}</p>}
+        </section>
+        <section className="panel wish stack">
+          <h2>Mi regalo / deseo</h2>
+          {wishes?.data ? <>
+            <p className="preserve">{ownText || 'Contale a tu amigo invisible qué te gustaría recibir.'}</p>
+            <button className="button" onClick={openWish}>{ownText ? 'Editar mi deseo' : 'Elegir mi regalo'}</button>
+          </> : <Loading error={wishes?.error} />}
+        </section>
+      </div>
+      <section className="stack">
+        <h2>Chats</h2>
+        {chats?.data ? chats.data.map((chat) => <Link className="group-card" key={chat.id}
+          to={`/groups/${group.id}/chats/${chat.id}`}>
+          <span className="avatar" aria-hidden="true">{chat.role === 'secret' ? '🎁' : chat.name[0]?.toUpperCase()}</span>
+          <span><strong>{chat.name}</strong><small>{chat.role === 'secret' ? 'Quien te hace el regalo' : chat.role === 'recipient' ? 'A quien le hacés el regalo' : 'Conversación anterior'}</small></span>
+          <span aria-hidden="true">›</span>
+        </Link>) : <Loading error={chats?.error} />}
+        {wishes?.data && <section className="panel stack recipient-wish">
+          <h3>Deseo de tu destinatario</h3>
+          {wishes.data.recipient
+            ? <p className="preserve">{wishes.data.recipient}</p>
+            : <p className="muted">Tu destinatario todavía no eligió su deseo.</p>}
+        </section>}
+      </section>
+    </div>
+    <dialog ref={dialog} onCancel={(event) => { if (pending) event.preventDefault(); }} aria-labelledby="wish-title">
+      <form className="stack" onSubmit={submit}>
+        <h2 id="wish-title">Mi regalo / deseo</h2>
+        <label htmlFor="wish-text">¿Qué te gustaría recibir?</label>
+        <textarea id="wish-text" rows={5} value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={4000} autoFocus />
+        <p className="muted">Tu amigo invisible puede leerlo. Dejá el texto vacío para borrar tu deseo.</p>
+        <Notice error={error} />
+        <div className="inline dialog-actions">
+          <button type="button" className="button white" disabled={pending} onClick={() => dialog.current?.close()}>Cancelar</button>
+          <button className="button" disabled={pending}>{pending ? 'Guardando…' : 'Guardar'}</button>
+        </div>
+      </form>
+    </dialog>
+  </>;
+}

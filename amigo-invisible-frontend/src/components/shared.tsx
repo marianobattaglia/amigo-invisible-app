@@ -1,0 +1,36 @@
+import { type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+
+export function Notice({ error }: { error?: string | null }) {
+  return error ? <p className="error" role="alert">{error}</p> : null;
+}
+
+export function Loading({ error }: { error?: string }) {
+  return error ? <Notice error={error} /> : <p role="status">Cargando…</p>;
+}
+
+export function Hero({ title, children, icon }: { title: string; children?: ReactNode; icon?: string }) {
+  return <section className="hero">
+    {icon && <span aria-hidden="true" className="hero-icon">{icon}</span>}
+    <h1>{title}</h1>
+    {children}
+  </section>;
+}
+
+export function Heading({ title, children }: { title: string; children?: ReactNode }) {
+  return <header className="page-heading"><h1>{title}</h1>{children}</header>;
+}
+
+export function Back({ to, children = 'Volver' }: { to: string; children?: ReactNode }) {
+  return <Link className="back" to={to}>← {children}</Link>;
+}
+
+export function Members({ names, current, owner }: { names: string[]; current?: number; owner?: number }) {
+  return <ul className="members">
+    {names.map((name, index) => <li key={index}>
+      <span className="avatar" aria-hidden="true">{Array.from(name.trim())[0]?.toUpperCase()}</span>
+      <span>{name}{index === owner && <small>Organiza el grupo</small>}</span>
+      {index === current && <span className="tag">Vos</span>}
+    </li>)}
+  </ul>;
+}
