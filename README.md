@@ -60,3 +60,5 @@ Conservá las reglas que bloquean el acceso directo y apuntá el frontend y la A
 ## Mantenimiento
 
 Usá [AGENTS.md](AGENTS.md) y la [plantilla del monorepo](.github/pull_request_template.md) para revisar el impacto documental en la raíz, el frontend y la API por cada PR. Para cambios de contrato o despliegue, documentá las dependencias y el orden de integración.
+
+El workflow manual **Staging smoke test** está separado del check del PR. Usa Google Cloud Workload Identity Federation y solo acepta una ejecución de Mariano Battaglia desde la copia del workflow en `main`. Se habilita mediante la variable de GitHub `STAGING_SMOKE_ENABLED=true`. Requiere también la variable `STAGING_FIREBASE_WEB_API_KEY` con la configuración web pública del Firebase de staging.
