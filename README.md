@@ -72,3 +72,5 @@ El sorteo y la remoción tienen controles transaccionales de rol y estado. El or
 El workflow **Security checks** corre en cada PR y también admite ejecución manual. Usa Firebase Emulator sin credenciales de producción y verifica permisos, proyecciones privadas, arranque lento e idempotencia.
 
 Para comprobar una API desplegada, usá el procedimiento de smoke test de la [API](amigo-invisible-api/README.md) con tres cuentas ficticias en un entorno de pruebas. El resultado incluye un intervalo UTC para correlacionar los registros de Render y Vercel. El paso de obtención de registros requiere configurar acceso de lectura o exportarlos desde ambos paneles.
+
+El workflow manual **Staging smoke test** está separado del check del PR. Usa Google Cloud Workload Identity Federation y solo acepta una ejecución de Mariano Battaglia desde la copia del workflow en `main`. Se habilita mediante la variable de GitHub `STAGING_SMOKE_ENABLED=true`. Requiere también la variable `STAGING_FIREBASE_WEB_API_KEY` con la configuración web pública del Firebase de staging.

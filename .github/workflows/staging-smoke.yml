@@ -1,0 +1,33 @@
+name: Staging smoke test
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    if: vars.STAGING_SMOKE_ENABLED == 'true' && github.actor_id == '94753551' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - run: npm ci
+        working-directory: amigo-invisible-api
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/640776625168/locations/global/workloadIdentityPools/github-staging/providers/github-actions
+          service_account: staging-smoke@amigo-invisible-staging.iam.gserviceaccount.com
+      - name: Verify staging with temporary accounts
+        working-directory: amigo-invisible-api
+        env:
+          STAGING_FIREBASE_WEB_API_KEY: ${{ vars.STAGING_FIREBASE_WEB_API_KEY }}
+        run: node test/staging-smoke.mjs

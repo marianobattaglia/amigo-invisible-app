@@ -76,3 +76,5 @@ El cliente comparte el sondeo a `GET /health` y reutiliza disponibilidad recient
 Para verificar el sondeo compartido, los errores de red y las claves de reintento, ejecutá `node --test test/api-client.test.mjs`.
 
 El workflow **Security checks** ejecuta lint, build y las pruebas del cliente HTTP en los PR. El smoke test de API y la revisión de registros desplegados se documentan en el README de la API.
+
+La ejecución manual **Staging smoke test** comprueba la entrega de HTML para un enlace directo en la web de staging. Las pruebas de acceso autenticado del mismo workflow se ejecutan contra la API de staging.
