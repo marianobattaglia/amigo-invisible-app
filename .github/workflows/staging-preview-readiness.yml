@@ -8,6 +8,7 @@ on:
 permissions:
   contents: read
   deployments: read
+  statuses: read
   pull-requests: read
   checks: write
 
@@ -25,8 +26,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_STAGING_PREVIEWS_ENABLED: ${{ vars.PR_STAGING_PREVIEWS_ENABLED }}
-          PR_RENDER_DEPLOYMENT_ACTOR_ID: ${{ vars.PR_RENDER_DEPLOYMENT_ACTOR_ID }}
-          PR_RENDER_PREVIEW_ENVIRONMENT: ${{ vars.PR_RENDER_PREVIEW_ENVIRONMENT }}
-          PR_VERCEL_DEPLOYMENT_ACTOR_ID: ${{ vars.PR_VERCEL_DEPLOYMENT_ACTOR_ID }}
-          PR_VERCEL_PREVIEW_ENVIRONMENT: ${{ vars.PR_VERCEL_PREVIEW_ENVIRONMENT }}
         run: node .github/scripts/staging-previews.mjs

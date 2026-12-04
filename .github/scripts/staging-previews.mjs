@@ -2,25 +2,24 @@ import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 
-export function deploymentMatches(deployment, sha, provider) {
+export function deploymentMatches(deployment, sha, branch, number) {
   return deployment.sha === sha &&
-    deployment.environment === provider.environment &&
-    deployment.production_environment === false &&
-    String(deployment.creator?.id) === provider.actorId;
+    deployment.ref === branch &&
+    deployment.environment === `${branch} - amigo-invisible-staging-api PR #${number}` &&
+    deployment.production_environment === false;
 }
 
-export function previewOrigin(status, provider) {
-  if (status?.state !== 'success' || String(status.creator?.id) !== provider.actorId) return null;
-  try {
-    const url = new URL(status.environment_url);
-    if (url.protocol === 'https:' && !url.username && !url.password && !url.port &&
-        url.hostname.startsWith(provider.prefix) && url.hostname.endsWith(provider.suffix)) {
-      return url.origin;
-    }
-  } catch {
-    // A provider status without a valid preview URL is inconclusive.
-  }
-  return null;
+export function previewOrigin(status, number) {
+  if (status?.state !== 'success' || status.performed_via_github_app?.slug !== 'render') return null;
+  const origin = `https://amigo-invisible-staging-api-pr-${number}.onrender.com`;
+  return status.environment_url === origin ? origin : null;
+}
+
+export function vercelReady(statuses) {
+  const latest = statuses.find((status) => status.context === 'Vercel – amigo-invisible-staging-web' &&
+    status.creator?.id === 35613825);
+  return latest?.state === 'success' &&
+    /^https:\/\/vercel\.com\/marianobattaglias-projects\/amigo-invisible-staging-web\/[a-zA-Z0-9]+$/.test(latest.target_url ?? '');
 }
 
 async function checkPreviews() {
@@ -46,30 +45,21 @@ async function checkPreviews() {
   async function currentPull() {
     const query = new URLSearchParams({ state: 'open', base: 'main', head: `${repository.owner.login}:${run.head_branch}` });
     const pulls = await api('/pulls?' + query);
-    return pulls.some((pull) => pull.head.sha === run.head_sha && pull.head.repo?.id === repository.id);
+    return pulls.find((pull) => pull.head.sha === run.head_sha && pull.head.repo?.id === repository.id);
   }
-  if (!(await currentPull())) return;
+  const pull = await currentPull();
+  if (!pull || !Number.isSafeInteger(pull.number)) return;
 
-  const providers = [
-    { actorId: process.env.PR_RENDER_DEPLOYMENT_ACTOR_ID, environment: process.env.PR_RENDER_PREVIEW_ENVIRONMENT,
-      prefix: 'amigo-invisible-staging-api-', suffix: '.onrender.com', path: '/health' },
-    { actorId: process.env.PR_VERCEL_DEPLOYMENT_ACTOR_ID, environment: process.env.PR_VERCEL_PREVIEW_ENVIRONMENT,
-      prefix: 'amigo-invisible-staging-', suffix: '.vercel.app', path: '/groups/new' },
-  ];
-
-  async function ready(provider, deployments) {
-    const deployment = deployments.find((item) => deploymentMatches(item, run.head_sha, provider));
+  async function renderReady(deployments) {
+    const deployment = deployments.find((item) => deploymentMatches(item, run.head_sha, run.head_branch, pull.number));
     if (!deployment || !Number.isSafeInteger(deployment.id)) return false;
     const [status] = await api(`/deployments/${deployment.id}/statuses?per_page=1`);
-    const origin = previewOrigin(status, provider);
+    const origin = previewOrigin(status, pull.number);
     if (!origin) return false;
 
     try {
-      const response = await fetch(origin + provider.path, { redirect: 'error', signal: AbortSignal.timeout(8000) });
-      if (!response.ok) return false;
-      if (provider.path === '/health') return (await response.json()).ok === true;
-      await response.body?.cancel();
-      return response.headers.get('content-type')?.includes('text/html') ?? false;
+      const response = await fetch(origin + '/health', { redirect: 'error', signal: AbortSignal.timeout(8000) });
+      return response.ok && (await response.json()).ok === true;
     } catch {
       return false;
     }
@@ -80,14 +70,15 @@ async function checkPreviews() {
     summary = 'Omitido. El control opcional está desactivado.';
   } else if (run.conclusion !== 'success') {
     summary = 'Omitido. Las pruebas con emuladores no terminaron correctamente.';
-  } else if (providers.some(({ actorId, environment }) => !/^\d+$/.test(actorId ?? '') || !environment)) {
-    summary = 'Omitido. Faltan los identificadores de los proveedores o entornos de preview.';
   } else {
     const deadline = Date.now() + 90_000;
     let bothReady = false;
     while (Date.now() < deadline) {
-      const deployments = await api(`/deployments?sha=${run.head_sha}&per_page=100`);
-      bothReady = (await Promise.all(providers.map((provider) => ready(provider, deployments)))).every(Boolean);
+      const [deployments, statuses] = await Promise.all([
+        api(`/deployments?sha=${run.head_sha}&per_page=100`),
+        api(`/commits/${run.head_sha}/statuses?per_page=100`),
+      ]);
+      bothReady = vercelReady(statuses) && await renderReady(deployments);
       if (bothReady) break;
       await delay(Math.min(5000, Math.max(0, deadline - Date.now())));
     }
@@ -102,7 +93,7 @@ async function checkPreviews() {
     conclusion: summary ? 'neutral' : 'success',
     output: {
       title: summary ? 'Preview omitido' : 'Previews verificados',
-      summary: summary ?? 'Los previews de la API y el frontend corresponden al commit del PR y respondieron. Este control no ejecuta el smoke test autenticado.',
+      summary: summary ?? 'Render respondió en /health y Vercel reportó un preview exitoso para el mismo commit. El preview web conserva su protección. Esta comprobación no ejecuta el smoke test autenticado.',
     },
   });
 }

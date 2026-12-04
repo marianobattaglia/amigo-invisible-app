@@ -1,31 +1,41 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { deploymentMatches, previewOrigin } from './staging-previews.mjs';
+import { deploymentMatches, previewOrigin, vercelReady } from './staging-previews.mjs';
 
-const provider = { actorId: '42', environment: 'render-preview', prefix: 'amigo-invisible-staging-api-', suffix: '.onrender.com' };
 const sha = 'a'.repeat(40);
-const deployment = { sha, environment: provider.environment, production_environment: false, creator: { id: 42 } };
-const url = 'https://amigo-invisible-staging-api-pr-1.onrender.com';
+const branch = 'ci/staging-preview-check';
+const deployment = { sha, ref: branch, environment: branch + ' - amigo-invisible-staging-api PR #5', production_environment: false };
+const renderUrl = 'https://amigo-invisible-staging-api-pr-5.onrender.com';
+const vercel = { state: 'success', context: 'Vercel – amigo-invisible-staging-web', creator: { id: 35613825 },
+  target_url: 'https://vercel.com/marianobattaglias-projects/amigo-invisible-staging-web/previewId' };
 
-test('matches only the requested commit, preview environment and deployment publisher', () => {
-  assert.equal(deploymentMatches(deployment, sha, provider), true);
-  for (const change of [{ sha: 'b'.repeat(40) }, { environment: 'production' }, { production_environment: true }, { creator: { id: 43 } }]) {
-    assert.equal(deploymentMatches({ ...deployment, ...change }, sha, provider), false);
+test('matches the exact Render commit, branch and PR preview', () => {
+  assert.equal(deploymentMatches(deployment, sha, branch, 5), true);
+  for (const change of [{ sha: 'b'.repeat(40) }, { ref: 'another-branch' }, { environment: 'production' }, { production_environment: true }]) {
+    assert.equal(deploymentMatches({ ...deployment, ...change }, sha, branch, 5), false);
+  }
+  assert.equal(deploymentMatches(deployment, sha, branch, 6), false);
+});
+
+test('accepts only a successful Render app status on the exact preview origin', () => {
+  const status = { performed_via_github_app: { slug: 'render' }, state: 'success', environment_url: renderUrl };
+  assert.equal(previewOrigin(status, 5), renderUrl);
+  for (const change of [
+    { state: 'pending' },
+    { performed_via_github_app: null },
+    { environment_url: 'https://amigo-invisible-staging-api-pr-6.onrender.com' },
+    { environment_url: renderUrl + '.example.test' },
+    { environment_url: renderUrl.replace('https:', 'http:') },
+    { environment_url: renderUrl.replace('https://', 'https://name@') },
+  ]) {
+    assert.equal(previewOrigin({ ...status, ...change }, 5), null);
   }
 });
 
-test('requires a successful provider status on an allowed HTTPS preview origin', () => {
-  const status = { creator: { id: 42 }, state: 'success', environment_url: url };
-  assert.equal(previewOrigin(status, provider), url);
-  for (const change of [
-    { state: 'pending' },
-    { creator: { id: 43 } },
-    { environment_url: 'https://amigo-invisible-staging-api.onrender.com' },
-    { environment_url: url + '.example.test' },
-    { environment_url: url.replace('https:', 'http:') },
-    { environment_url: url.replace('https://', 'https://name@') },
-    { environment_url: url + ':444' },
-  ]) {
-    assert.equal(previewOrigin({ ...status, ...change }, provider), null);
-  }
+test('accepts only the latest status from the official Vercel bot for the staging project', () => {
+  assert.equal(vercelReady([vercel]), true);
+  assert.equal(vercelReady([{ ...vercel, state: 'pending' }, vercel]), false);
+  assert.equal(vercelReady([{ ...vercel, creator: { id: 42 } }]), false);
+  assert.equal(vercelReady([{ ...vercel, target_url: vercel.target_url.replace('staging-web', 'app-mb') }]), false);
+  assert.equal(vercelReady([{ ...vercel, context: 'Vercel – amigo-invisible-app-mb' }]), false);
 });

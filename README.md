@@ -77,8 +77,8 @@ El workflow manual **Staging smoke test** está separado del check del PR. Usa G
 
 ### Previews por PR
 
-El workflow opcional **Staging preview readiness** usa la versión de confianza del workflow, consulta despliegues publicados en GitHub para el commit vigente de un PR interno hacia `main` y comprueba salud de la API y entrega de HTML. Respeta el interruptor `PR_STAGING_PREVIEWS_ENABLED`. El check informa «omitido» si falta un preview válido y queda fuera de los checks obligatorios.
+El workflow opcional **Staging preview readiness** usa la versión de confianza del workflow, consulta el deployment de Render y el estado de Vercel publicados en GitHub para el commit vigente de un PR interno hacia `main`. Comprueba `/health` de Render y el estado de despliegue del proyecto de staging en Vercel. Respeta el interruptor `PR_STAGING_PREVIEWS_ENABLED`. El check informa «omitido» si falta un preview válido y queda fuera de los checks obligatorios.
 
-Antes de habilitarlo, identificá los usuarios de las integraciones que publican los despliegues y los nombres exactos de sus entornos. Configurá `PR_RENDER_DEPLOYMENT_ACTOR_ID`, `PR_RENDER_PREVIEW_ENVIRONMENT`, `PR_VERCEL_DEPLOYMENT_ACTOR_ID` y `PR_VERCEL_PREVIEW_ENVIRONMENT`. Usá previews del servicio de staging de Render y del proyecto web de staging. Los previews de Render pueden heredar las variables del servicio base. Los proyectos de producción quedan fuera de la comprobación.
+Usá previews del servicio de staging de Render y del proyecto web de staging. El workflow verifica la aplicación oficial de Render, la URL exacta del preview del PR y el estado del bot de Vercel para el proyecto de staging. La verificación de Vercel no necesita acceder al preview protegido. Los previews de Render pueden heredar las variables del servicio base. Los proyectos de producción quedan fuera de la comprobación.
 
 El control previo no usa credenciales de Firebase. El smoke test autenticado sigue siendo manual mientras no se configure el aislamiento para previews y una política OIDC independiente.
