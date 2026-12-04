@@ -1,32 +1,39 @@
-import { errorText, useCalendarClock, useResource } from '../resource';
+import { errorText, useCalendarClock, useResource, useSlowOperation, useOperationSignal } from '../resource';
 import { useCallback, useRef, useState, type FormEvent } from 'react';
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import type { User } from 'firebase/auth';
+import { ApiError } from '../api/client';
 import { drawGroup, getChats, getGroup, getWishes, saveWish, type GroupDetail, type Participant } from '../api/groups';
 import { budgetLabel, exchangeLabel, remainingDays } from '../exchange';
 import { Back, Heading, Hero, Loading, Members, Notice } from './shared';
 
 export function GroupView({ user, draw = false }: { user: User; draw?: boolean }) {
   const { groupId = '' } = useParams();
+  const { state } = useLocation();
   const now = useCalendarClock();
   const [revision, setRevision] = useState(0);
-  const load = useCallback(() => getGroup(groupId), [groupId]);
+  const load = useCallback((signal: AbortSignal) => getGroup(groupId, signal), [groupId]);
   const group = useResource(`${user.uid}:${groupId}:${revision}`, load);
-  if (!group?.data) return <><Back to="/" /><Loading error={group?.error} /></>;
+  if (!group?.data) return <><Back to="/" /><Loading error={group.error} retry={group.retry} slow={group.slow} /></>;
   const data = group.data;
   const ended = (remainingDays(data, now) ?? 0) < 0;
   if (draw) {
-    if (data.isDrawDone || ended || data.ownerId !== user.uid) return <Navigate to={`/groups/${groupId}`} replace />;
+    if (data.isDrawDone || ended || data.ownerId !== (data.viewerId ?? user.uid)) return <Navigate to={`/groups/${groupId}`} replace />;
     return <DrawView key={groupId} group={data} user={user} />;
   }
-  if (data.isDrawDone) return <DrawnGroup key={groupId} group={data} user={user} now={now} />;
-  return <WaitingGroup key={groupId} group={data} user={user} ended={ended} refresh={() => setRevision((value) => value + 1)} />;
+  const feedback = typeof state?.operationError === 'string' ? state.operationError : undefined;
+  return <>
+    <Notice error={feedback} />
+    {data.isDrawDone
+      ? <DrawnGroup key={groupId} group={data} user={user} now={now} />
+      : <WaitingGroup key={groupId} group={data} user={user} ended={ended} refresh={() => setRevision((value) => value + 1)} />}
+  </>;
 }
 
 function WaitingGroup({ group, user, ended, refresh }: { group: GroupDetail; user: User; ended: boolean; refresh: () => void }) {
   const [message, setMessage] = useState('');
   const url = `${window.location.origin}/unirse/${group.id}`;
-  const canDraw = group.ownerId === user.uid && !ended;
+  const canDraw = group.ownerId === (group.viewerId ?? user.uid) && !ended;
   async function copy() {
     try {
       await navigator.clipboard.writeText(url);
@@ -53,7 +60,7 @@ function WaitingGroup({ group, user, ended, refresh }: { group: GroupDetail; use
       <section>
         <div className="list-heading"><h2>Integrantes <span className="tag">{group.participants.length}</span></h2><button className="button white" onClick={refresh}>Actualizar</button></div>
         <Members names={group.participants.map(({ name }) => name)}
-          current={group.participants.findIndex(({ uid }) => uid === user.uid)}
+          current={group.participants.findIndex(({ uid }) => uid === (group.viewerId ?? user.uid))}
           owner={group.participants.findIndex(({ uid }) => uid === group.ownerId)} />
         {canDraw && <div className="section">
           <Link className="button full" to={`/groups/${group.id}/draw`}>Continuar al sorteo →</Link>
@@ -75,6 +82,8 @@ function DrawView({ group, user }: { group: GroupDetail; user: User }) {
   const [pairs, setPairs] = useState<[string, string][]>([]);
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
+  const slow = useSlowOperation(pending);
+  const startOperation = useOperationSignal();
   const navigate = useNavigate();
 
   function pairKey(first: string, second: string) {
@@ -93,11 +102,17 @@ function DrawView({ group, user }: { group: GroupDetail; user: User }) {
     event.preventDefault();
     if (pending) return;
     setError('');
+    const signal = startOperation();
     setPending(true);
     try {
-      await drawGroup(group.id, restricted ? pairs : []);
+      await drawGroup(group.id, restricted ? pairs : [], signal);
       navigate(`/groups/${group.id}`, { replace: true });
     } catch (exception) {
+      if (signal.aborted) return;
+      if (exception instanceof ApiError && exception.status === 409) {
+        navigate(`/groups/${group.id}`, { replace: true, state: { operationError: exception.message } });
+        return;
+      }
       setError(errorText(exception));
     } finally {
       setPending(false);
@@ -128,7 +143,7 @@ function DrawView({ group, user }: { group: GroupDetail; user: User }) {
         <h2>Participantes {restricted && <span className="tag">{pairs.length} exclusiones</span>}</h2>
         {restricted ? <div className="stack">{group.participants.map((person) => (
           <details className="panel" key={person.uid}>
-            <summary>{person.name}{person.uid === user.uid ? ' (vos)' : ''}</summary>
+            <summary>{person.name}{person.uid === (group.viewerId ?? user.uid) ? ' (vos)' : ''}</summary>
             <p>Excluir intercambios con</p>
             <div className="chips">{group.participants.filter(({ uid }) => uid !== person.uid).map((other) => (
               <label className="option chip" key={other.uid}>
@@ -137,11 +152,11 @@ function DrawView({ group, user }: { group: GroupDetail; user: User }) {
               </label>
             ))}</div>
           </details>
-        ))}</div> : <Members names={group.participants.map(({ name }) => name)} current={group.participants.findIndex(({ uid }) => uid === user.uid)} />}
+        ))}</div> : <Members names={group.participants.map(({ name }) => name)} current={group.participants.findIndex(({ uid }) => uid === (group.viewerId ?? user.uid))} />}
         {group.participants.length < 2 && <p>Necesitás al menos dos integrantes.</p>}
         <Notice error={error} />
-        <button className="button red" disabled={pending || group.participants.length < 2}>
-          {pending ? 'Sorteando…' : 'Realizar sorteo'}
+        <button className="button red" aria-live="polite" disabled={pending || group.participants.length < 2}>
+          {slow ? 'Cargando… Esto puede tardar un poco.' : pending ? 'Sorteando…' : 'Realizar sorteo'}
         </button>
       </section>
     </form>
@@ -149,17 +164,19 @@ function DrawView({ group, user }: { group: GroupDetail; user: User }) {
 }
 
 function DrawnGroup({ group, user, now }: { group: GroupDetail; user: User; now: Date }) {
-  const loadChats = useCallback(() => getChats(group.id), [group.id]);
-  const loadWishes = useCallback(() => getWishes(group.id), [group.id]);
+  const loadChats = useCallback((signal: AbortSignal) => getChats(group.id, signal), [group.id]);
+  const loadWishes = useCallback((signal: AbortSignal) => getWishes(group.id, signal), [group.id]);
   const chats = useResource(group.id, loadChats);
   const wishes = useResource(group.id, loadWishes);
   const [own, setOwn] = useState<string>();
   const [draft, setDraft] = useState('');
   const [pending, setPending] = useState(false);
+  const slow = useSlowOperation(pending);
+  const startOperation = useOperationSignal();
   const [error, setError] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
   const days = remainingDays(group, now);
-  const current = group.participants.find(({ uid }) => uid === user.uid);
+  const current = group.participants.find(({ uid }) => uid === (group.viewerId ?? user.uid));
   const ownText = own ?? wishes?.data?.own ?? '';
 
   function openWish() {
@@ -170,13 +187,15 @@ function DrawnGroup({ group, user, now }: { group: GroupDetail; user: User; now:
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    const signal = startOperation();
     setPending(true);
     setError('');
     try {
-      const updated = await saveWish(group.id, draft);
+      const updated = await saveWish(group.id, draft, signal);
       setOwn(updated.text);
       dialog.current?.close();
     } catch (exception) {
+      if (signal.aborted) return;
       setError(errorText(exception));
     } finally {
       setPending(false);
@@ -201,7 +220,7 @@ function DrawnGroup({ group, user, now }: { group: GroupDetail; user: User; now:
           {wishes?.data ? <>
             <p className="preserve">{ownText || 'Contale a tu amigo invisible qué te gustaría recibir.'}</p>
             <button className="button" onClick={openWish}>{ownText ? 'Editar mi deseo' : 'Elegir mi regalo'}</button>
-          </> : <Loading error={wishes?.error} />}
+          </> : <Loading error={wishes.error} retry={wishes.retry} slow={wishes.slow} />}
         </section>
       </div>
       <section className="stack">
@@ -211,7 +230,7 @@ function DrawnGroup({ group, user, now }: { group: GroupDetail; user: User; now:
           <span className="avatar" aria-hidden="true">{chat.role === 'secret' ? '🎁' : chat.name[0]?.toUpperCase()}</span>
           <span><strong>{chat.name}</strong><small>{chat.role === 'secret' ? 'Quien te hace el regalo' : chat.role === 'recipient' ? 'A quien le hacés el regalo' : 'Conversación anterior'}</small></span>
           <span aria-hidden="true">›</span>
-        </Link>) : <Loading error={chats?.error} />}
+        </Link>) : <Loading error={chats.error} retry={chats.retry} slow={chats.slow} />}
         {wishes?.data && <section className="panel stack recipient-wish">
           <h3>Deseo de tu destinatario</h3>
           {wishes.data.recipient
@@ -229,7 +248,7 @@ function DrawnGroup({ group, user, now }: { group: GroupDetail; user: User; now:
         <Notice error={error} />
         <div className="inline dialog-actions">
           <button type="button" className="button white" disabled={pending} onClick={() => dialog.current?.close()}>Cancelar</button>
-          <button className="button" disabled={pending}>{pending ? 'Guardando…' : 'Guardar'}</button>
+          <button className="button" aria-live="polite" disabled={pending}>{slow ? 'Cargando… Esto puede tardar un poco.' : pending ? 'Guardando…' : 'Guardar'}</button>
         </div>
       </form>
     </dialog>

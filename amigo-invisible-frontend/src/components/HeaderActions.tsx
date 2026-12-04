@@ -10,24 +10,27 @@ export function HeaderActions({ name, onSignOut }: { name: string | null; onSign
   const { pathname } = useLocation();
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
+    let pending = false;
     let request = 0;
     const refresh = () => {
+      if (pending || controller.signal.aborted) return;
+      pending = true;
       const current = ++request;
-      void getNotifications().then((result) => {
-        if (!active || current !== request) return;
+      void getNotifications(controller.signal).then((result) => {
+        if (controller.signal.aborted || current !== request) return;
         setNotices(result);
         setLoaded(true);
         setFailed(false);
       }, () => {
-        if (active && current === request) setFailed(true);
-      });
+        if (!controller.signal.aborted && current === request) setFailed(true);
+      }).finally(() => { pending = false; });
     };
     refresh();
     const interval = window.setInterval(refresh, 20_000);
     window.addEventListener('chat-read', refresh);
     return () => {
-      active = false;
+      controller.abort();
       window.clearInterval(interval);
       window.removeEventListener('chat-read', refresh);
     };

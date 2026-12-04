@@ -79,3 +79,49 @@ Configurá un Web Service Node con `amigo-invisible-api` como Root Directory, `n
 ## Mantenimiento
 
 Consultá [AGENTS.md](AGENTS.md), la [guía integrada](../README.md) y la [plantilla de PR](../.github/pull_request_template.md).
+
+### Autorización y recuperación
+
+| Solicitud | Quién tiene acceso |
+| --- | --- |
+| Vista previa e ingreso por invitación | La vista previa es pública y muestra nombre del grupo, nombres visibles y estado. Ingresar requiere sesión y un grupo abierto. |
+| Grupo, estado y deseos | Integrantes. Cada cuenta accede a su deseo y al de su destinatario. |
+| Historial, envío y marcado de lectura | Integrantes con un hilo asignado a su cuenta. El historial archivado es de solo lectura. |
+| Sorteo, remoción y eliminación | Organizador. El sorteo requiere grupo pendiente y vigente. La remoción requiere grupo pendiente y excluye al organizador. Una eliminación interrumpida se puede reanudar. |
+
+Los recursos privados ajenos o inexistentes devuelven 404. Un token ausente o inválido devuelve 401. Un miembro sin permiso administrativo recibe 403. Un estado incompatible devuelve 409. Las respuestas se envían con `Cache-Control: private, no-store`.
+
+`GET /health` verifica que el proceso HTTP responde. Los errores internos emiten evento, plantilla de ruta, estado y duración, sin detalles de credenciales ni datos de usuario. El proxy de hosting puede tener sus propios registros de acceso.
+
+Crear grupos, sortear, enviar mensajes y guardar deseos aceptan la cabecera opcional `Idempotency-Key`. Reutilizá la clave de la misma operación con los mismos datos. La API confirma el resultado con un recibo transaccional. Los recibos tienen un campo `expiresAt` a siete días para configurar TTL de Firestore y el cliente conserva las claves de reintento hasta 24 horas durante la sesión de la SPA.
+
+Con los emuladores de Auth y Firestore activos en el proyecto `demo-amigo-invisible`, probá la API con `node test/emulator.integration.js`. Usá las variables de emulador y `TEST_API_ORIGIN` para indicar la API local, con valor predeterminado `http://localhost:4310`.
+
+
+El frontend actualizado solicita `GET /groups/:groupId?view=private` para recibir referencias de participantes limitadas al grupo. Durante el despliegue se conserva la respuesta anterior para que los clientes ya cargados puedan completar su recorrido. La API admite ambas referencias en las exclusiones del sorteo. La invitación conserva el código anterior. Su limitación de tráfico puede configurarse en el perímetro sin cambiar los enlaces existentes.
+
+Las escrituras de incorporación y lectura reconcilian un ingreso previo o verifican el identificador del último mensaje. Un deseo es una sustitución explícita de texto. Si se pierde su respuesta, la misma clave confirma el resultado anterior sin sobrescribir una edición posterior.
+
+### Smoke test de un entorno desplegado
+
+Prepará tres cuentas ficticias distintas del proyecto Firebase del entorno. Inyectá sus ID tokens vigentes como `SMOKE_OWNER_TOKEN`, `SMOKE_MEMBER_TOKEN` y `SMOKE_OUTSIDER_TOKEN`, y el origen HTTPS de la API como `SMOKE_API_ORIGIN`. Ejecutá desde la carpeta de la API:
+
+```sh
+node test/deployed-smoke.mjs > smoke-report.json
+```
+
+El script crea un grupo desechable, verifica el acceso y la recuperación del envío, y elimina el grupo al terminar. Configurá también `SMOKE_WEB_ORIGIN` para verificar que Vercel atienda el enlace directo al chat de prueba y generar tráfico durante el intervalo. Esa comprobación verifica la entrega de HTML para la ruta. La autenticación y los permisos se comprueban contra la API. El reporte incluye el intervalo UTC, el marcador sintético y las referencias de prueba. Si falla la limpieza, el reporte permite identificar el grupo para eliminarlo. Usá un entorno destinado a pruebas y mantené tokens y exportaciones de logs fuera del repositorio.
+
+Exportá los registros disponibles de Render y Vercel para el mismo intervalo y ejecutá:
+
+```sh
+node test/check-smoke-logs.mjs smoke-report.json render.log vercel.log
+```
+
+El chequeo informa si aparece el marcador, el código del grupo o la referencia del chat sin imprimir las líneas. Un hallazgo en una ruta de acceso también requiere revisión. Confirmá que los archivos cubran el intervalo de prueba. El script analiza los archivos provistos y la descarga desde los paneles sigue siendo un paso separado.
+
+Para reproducir el control de PR desde la raíz del monorepo, instalá las dependencias de la API y ejecutá:
+
+```sh
+npx --yes firebase-tools@14 emulators:exec --project demo-amigo-invisible --config firebase.emulators.json --only auth,firestore 'bash amigo-invisible-api/test/run-emulator.sh'
+```

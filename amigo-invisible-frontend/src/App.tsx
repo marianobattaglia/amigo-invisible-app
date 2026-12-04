@@ -1,6 +1,6 @@
 import { errorText } from './resource';
 import { useEffect, useState } from 'react';
-import { Link, Navigate, Route, Routes } from 'react-router-dom';
+import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { auth, firebaseInitError, googleProvider } from './firebase';
 import { CreateGroup, Home, InvitationView, Welcome } from './components/EntryViews';
@@ -10,6 +10,7 @@ import { HeaderActions } from './components/HeaderActions';
 import { Loading, Notice } from './components/shared';
 
 export default function App() {
+  const { pathname } = useLocation();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(Boolean(auth));
   const [busy, setBusy] = useState(false);
@@ -58,11 +59,11 @@ export default function App() {
       {user && <Notice error={error} />}
       {loading ? <Loading /> : <Routes>
         <Route path="/" element={user ? <Home key={user.uid} user={user} /> : welcome} />
-        <Route path="/unirse/:code" element={<InvitationView user={user} login={access} />} />
-        <Route path="/groups/new" element={user ? <CreateGroup user={user} /> : welcome} />
-        <Route path="/groups/:groupId" element={user ? <GroupView key={`group:${user.uid}`} user={user} /> : welcome} />
-        <Route path="/groups/:groupId/draw" element={user ? <GroupView key={`draw:${user.uid}`} user={user} draw /> : welcome} />
-        <Route path="/groups/:groupId/chats/:chatId?" element={user ? <ChatView key={user.uid} /> : welcome} />
+        <Route path="/unirse/:code" element={<InvitationView key={pathname} user={user} login={access} />} />
+        <Route path="/groups/new" element={user ? <CreateGroup key={user.uid} user={user} /> : welcome} />
+        <Route path="/groups/:groupId" element={user ? <GroupView key={`${pathname}:${user.uid}`} user={user} /> : welcome} />
+        <Route path="/groups/:groupId/draw" element={user ? <GroupView key={`${pathname}:${user.uid}`} user={user} draw /> : welcome} />
+        <Route path="/groups/:groupId/chats/:chatId?" element={user ? <ChatView key={`${pathname}:${user.uid}`} /> : welcome} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>}
     </main>

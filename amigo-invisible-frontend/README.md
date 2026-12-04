@@ -66,3 +66,13 @@ En Vercel, elegí `amigo-invisible-frontend` como Root Directory y configurá la
 ## Mantenimiento
 
 Consultá [AGENTS.md](AGENTS.md), la [guía integrada](../README.md) y la [plantilla de PR](../.github/pull_request_template.md).
+
+### Rutas privadas y disponibilidad
+
+Los enlaces internos conservan la ruta al iniciar sesión con Google. La pantalla carga datos después de resolver la sesión y la API decide el acceso al grupo o chat. Ante un recurso inaccesible, la vista ofrece volver a los grupos o al grupo que ya se pudo validar.
+
+El cliente comparte el sondeo a `GET /health` y reutiliza disponibilidad reciente durante 15 segundos. El plazo por operación es de 45 segundos. Para ajustarlos, configurá `VITE_API_READY_MS` y `VITE_API_TIMEOUT_MS` en milisegundos. Ante una demora, las pantallas muestran «Cargando… Esto puede tardar un poco.». Podés reintentar una carga fallida y reenviar un formulario con los mismos datos. La SPA conserva la clave de reintento de creación, sorteo y mensajes durante la sesión de página.
+
+Para verificar el sondeo compartido, los errores de red y las claves de reintento, ejecutá `node --test test/api-client.test.mjs`.
+
+El workflow **Security checks** ejecuta lint, build y las pruebas del cliente HTTP en los PR. El smoke test de API y la revisión de registros desplegados se documentan en el README de la API.
