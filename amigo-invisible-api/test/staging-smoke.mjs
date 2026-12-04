@@ -9,6 +9,7 @@ const webOrigin = 'https://amigo-invisible-staging-web.vercel.app';
 const apiKey = process.env.STAGING_FIREBASE_WEB_API_KEY;
 const authUrl = 'https://identitytoolkit.googleapis.com/v1/accounts:';
 const accounts = [];
+let phase = "configuration";
 
 async function firebaseRequest(action, body) {
   const response = await fetch(`${authUrl}${action}?key=${encodeURIComponent(apiKey)}`, {
@@ -37,27 +38,31 @@ async function waitForApi() {
 
 try {
   if (!apiKey || process.env.FIREBASE_AUTH_EMULATOR_HOST) throw new Error('Invalid staging Auth configuration.');
+  phase = "staging API readiness";
   await waitForApi();
   const auth = getAuth(initializeApp({ projectId, serviceAccountId, credential: applicationDefault() }));
   for (const role of ['OWNER', 'MEMBER', 'OUTSIDER']) {
     const uid = `staging-smoke-${randomUUID()}`;
+    phase = "IAM token signing";
     const token = await auth.createCustomToken(uid);
+    phase = "Firebase token exchange";
     const result = await firebaseRequest('signInWithCustomToken', { token, returnSecureToken: true });
     if (typeof result.idToken !== 'string') throw new Error('Firebase did not return a test account token.');
-    accounts.push(result.idToken);
-    if (result.localId !== uid) throw new Error('Firebase returned an unexpected test account.');
-    // Confirm the token was issued by staging before sending it to the API.
+    // The custom-token exchange returns an ID token without a separate localId.
+    phase = "Firebase ID token validation";
     const claims = JSON.parse(Buffer.from(result.idToken.split('.')[1], 'base64url').toString('utf8'));
-    if (claims.aud !== projectId || claims.iss !== `https://securetoken.google.com/${projectId}`) {
-      throw new Error('Firebase returned a token for a different project.');
+    if (claims.sub !== uid || claims.aud !== projectId || claims.iss !== `https://securetoken.google.com/${projectId}`) {
+      throw new Error('Firebase returned a token for an unexpected staging account.');
     }
+    accounts.push(result.idToken);
     process.env[`SMOKE_${role}_TOKEN`] = result.idToken;
   }
   process.env.SMOKE_API_ORIGIN = apiOrigin;
   process.env.SMOKE_WEB_ORIGIN = webOrigin;
+  phase = "deployed smoke test";
   await import('./deployed-smoke.mjs');
 } catch {
-  console.error('Staging smoke setup or execution failed.');
+  console.error(`Staging smoke failed during ${phase}.`);
   process.exitCode = 1;
 } finally {
   const cleanup = await Promise.allSettled(accounts.map((idToken) => firebaseRequest('delete', { idToken })));
