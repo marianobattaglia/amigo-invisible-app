@@ -62,3 +62,11 @@ Conservá las reglas que bloquean el acceso directo y apuntá el frontend y la A
 Usá [AGENTS.md](AGENTS.md) y la [plantilla del monorepo](.github/pull_request_template.md) para revisar el impacto documental en la raíz, el frontend y la API por cada PR. Para cambios de contrato o despliegue, documentá las dependencias y el orden de integración.
 
 El workflow manual **Staging smoke test** está separado del check del PR. Usa Google Cloud Workload Identity Federation y solo acepta una ejecución de Mariano Battaglia desde la copia del workflow en `main`. Se habilita mediante la variable de GitHub `STAGING_SMOKE_ENABLED=true`. Requiere también la variable `STAGING_FIREBASE_WEB_API_KEY` con la configuración web pública del Firebase de staging.
+
+### Previews por PR
+
+El workflow opcional **Staging preview readiness** usa la versión de confianza del workflow, consulta despliegues publicados en GitHub para el commit vigente de un PR interno hacia `main` y comprueba salud de la API y entrega de HTML. Respeta el interruptor `PR_STAGING_PREVIEWS_ENABLED`. El check informa «omitido» si falta un preview válido y queda fuera de los checks obligatorios.
+
+Antes de habilitarlo, identificá los usuarios de las integraciones que publican los despliegues y los nombres exactos de sus entornos. Configurá `PR_RENDER_DEPLOYMENT_ACTOR_ID`, `PR_RENDER_PREVIEW_ENVIRONMENT`, `PR_VERCEL_DEPLOYMENT_ACTOR_ID` y `PR_VERCEL_PREVIEW_ENVIRONMENT`. Usá previews del servicio de staging de Render y del proyecto web de staging. Los previews de Render pueden heredar las variables del servicio base. Los proyectos de producción quedan fuera de la comprobación.
+
+El control previo no usa credenciales de Firebase. El smoke test autenticado sigue siendo manual mientras no se configure el aislamiento para previews y una política OIDC independiente.
