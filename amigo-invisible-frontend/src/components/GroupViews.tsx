@@ -4,6 +4,7 @@ import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-route
 import type { User } from 'firebase/auth';
 import { ApiError } from '../api/client';
 import { drawGroup, getChats, getGroup, getWishes, saveWish, type GroupDetail, type Participant } from '../api/groups';
+import { useNotifications } from '../notificationContext';
 import { budgetLabel, exchangeLabel, remainingDays } from '../exchange';
 import { Back, Heading, Hero, LinkedText, Loading, Members, Notice } from './shared';
 
@@ -164,6 +165,7 @@ function DrawView({ group, user }: { group: GroupDetail; user: User }) {
 }
 
 function DrawnGroup({ group, user, now }: { group: GroupDetail; user: User; now: Date }) {
+  const { notices, failed, refresh } = useNotifications();
   const loadChats = useCallback((signal: AbortSignal) => getChats(group.id, signal), [group.id]);
   const loadWishes = useCallback((signal: AbortSignal) => getWishes(group.id, signal), [group.id]);
   const chats = useResource(group.id, loadChats);
@@ -225,10 +227,13 @@ function DrawnGroup({ group, user, now }: { group: GroupDetail; user: User; now:
       </div>
       <section className="stack">
         <h2>Chats</h2>
+        {failed && <p role="status">No se pudieron actualizar los mensajes sin leer. <button type="button" onClick={refresh}>Reintentar</button></p>}
         {chats?.data ? chats.data.map((chat) => <Link className="group-card" key={chat.id}
           to={`/groups/${group.id}/chats/${chat.id}`}>
           <span className="avatar" aria-hidden="true">{chat.role === 'secret' ? '🎁' : chat.name[0]?.toUpperCase()}</span>
-          <span><strong>{chat.name}</strong><small>{chat.role === 'secret' ? 'Quien te hace el regalo' : chat.role === 'recipient' ? 'A quien le hacés el regalo' : 'Conversación anterior'}</small></span>
+          <span><strong>{chat.name}</strong><small>{chat.role === 'secret' ? 'Quien te hace el regalo' : chat.role === 'recipient' ? 'A quien le hacés el regalo' : 'Conversación anterior'}</small>
+            {chat.role !== 'archive' && notices.some((notice) => notice.groupId === group.id && notice.chatId === chat.id) && <span className="chat-unread"><span aria-hidden="true">●</span> Mensaje sin leer</span>}
+          </span>
           <span aria-hidden="true">›</span>
         </Link>) : <Loading error={chats.error} retry={chats.retry} slow={chats.slow} />}
         {wishes?.data && <section className="panel stack recipient-wish">

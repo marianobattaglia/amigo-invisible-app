@@ -212,6 +212,7 @@ main.shell.chat-main { min-height: 0; padding-bottom: 0; display: flex; flex-dir
 .bell-icon::before { width: 11px; height: 12px; border-radius: 9px 9px 3px 3px; left: 2px; top: 0; }
 .bell-icon::after { width: 3px; height: 1px; border-width: 0 0 2px; border-radius: 50%; left: 8px; bottom: 1px; }
 .notification-dot { position: absolute; width: 11px; height: 11px; border: 2px solid var(--cream); background: var(--berry); border-radius: 50%; right: 4px; top: 4px; }
+.chat-unread { display: block; color: var(--berry); font-size: .8rem; font-weight: 700; }
 .header-panel { position: absolute; z-index: 2; right: 0; top: calc(100% + .45rem); width: min(18rem, calc(100vw - 2rem)); max-height: min(25rem, 65dvh); overflow: auto; }
 .header-panel h2 { margin-bottom: .45rem; }
 .header-panel li + li { border-top: 1px solid var(--border); }

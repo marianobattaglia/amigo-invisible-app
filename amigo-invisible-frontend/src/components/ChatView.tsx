@@ -56,9 +56,9 @@ function Thread({ groupId, chat }: { groupId: string; chat: Chat }) {
         setError('');
         const latestIncoming = [...result].reverse().find((message) => !message.mine);
         if (chat.role !== 'archive' && !document.hidden && latestIncoming && read.current !== latestIncoming.id) {
-          const status = await markChatRead(groupId, chat.id, latestIncoming.id, controller.signal);
+          await markChatRead(groupId, chat.id, latestIncoming.id, controller.signal);
           read.current = latestIncoming.id;
-          if (status.cleared) window.dispatchEvent(new Event('chat-read'));
+          window.dispatchEvent(new Event('chat-read'));
         }
       } catch (exception) {
         if (!disposed && before === version.current) {

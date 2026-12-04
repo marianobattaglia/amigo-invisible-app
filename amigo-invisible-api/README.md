@@ -22,6 +22,18 @@ Antes de iniciar la API, elegí la configuración de credenciales en `.env`. Fir
 
 Base64 conserva el contenido de la credencial. Mantené las tres variantes fuera de Git y del frontend. Usá el mismo proyecto Firebase que la SPA. `CLIENT_ORIGIN` admite orígenes exactos separados por coma y por defecto usa `http://localhost:5173`. Para desarrollo y preview locales en paralelo, usá `http://localhost:5173,http://localhost:4173`. `PORT` usa 4000 por defecto en local.
 
+### Ejecutar con Firebase emulado
+
+Desde la raíz del monorepo, iniciá Auth y Firestore y dejalos activos:
+
+```sh
+npx --yes firebase-tools@14 emulators:start --project demo-amigo-invisible --config firebase.emulators.json --only auth,firestore
+```
+
+En el `.env` de la API configurá `GCLOUD_PROJECT=demo-amigo-invisible`, `FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:19099`, `FIRESTORE_EMULATOR_HOST=127.0.0.1:18080`, `PORT=4100` y `CLIENT_ORIGIN=http://localhost:5173`. Los hosts no llevan `http://`; quitá o comentá credenciales de servicio o ADC configuradas para otro entorno. Desde este directorio ejecutá `npm ci` y `npm run dev` o `npm start`; comprobá `curl -fsS http://localhost:4100/health`. El frontend debe apuntar a ese puerto y al mismo proyecto demo.
+
+`/health` solo confirma que Express responde: mantené ambos emuladores activos para autenticar y acceder a datos. Si Firestore informa que el puerto 18080 está ocupado, identificá el proceso con `lsof -nP -iTCP:18080 -sTCP:LISTEN` y detenelo únicamente si es un emulador anterior que ya no necesitás. Consultá la [guía integrada](../README.md#entorno-local-con-emuladores) para el recorrido completo, los requisitos y la configuración del frontend.
+
 ## Verificación local
 
 ```sh
