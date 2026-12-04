@@ -2,8 +2,7 @@
 // Reads config from Vite env vars (prefix VITE_*)
 
 import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, type Auth } from 'firebase/auth';
-import { getFirestore, type Firestore } from 'firebase/firestore';
+import { connectAuthEmulator, getAuth, GoogleAuthProvider, type Auth } from 'firebase/auth';
 
 type FirebaseConfig = {
   apiKey: string;
@@ -13,7 +12,7 @@ type FirebaseConfig = {
 };
 
 function readFirebaseConfigOrNull(): FirebaseConfig | null {
-  const env: Record<string, string | undefined> = (import.meta as any).env ?? {};
+  const env: Record<string, string | undefined> = import.meta.env;
   const apiKey = env.VITE_FIREBASE_API_KEY as string | undefined;
   const authDomain = env.VITE_FIREBASE_AUTH_DOMAIN as string | undefined;
   const projectId = env.VITE_FIREBASE_PROJECT_ID as string | undefined;
@@ -25,7 +24,6 @@ function readFirebaseConfigOrNull(): FirebaseConfig | null {
 export let firebaseInitError: string | null = null;
 export let auth: Auth | null = null;
 export let googleProvider: GoogleAuthProvider | null = null;
-export let db: Firestore | null = null;
 
 try {
   const cfg = readFirebaseConfigOrNull();
@@ -34,9 +32,16 @@ try {
   } else {
     const app: FirebaseApp = getApps().length > 0 ? getApp() : initializeApp(cfg);
     auth = getAuth(app);
+    const emulator = import.meta.env.VITE_FIREBASE_AUTH_EMULATOR_URL;
+    const loopback = ['localhost', '127.0.0.1', '[::1]'];
+    if (emulator && loopback.includes(window.location.hostname) && cfg.projectId.startsWith('demo-')) {
+      const endpoint = new URL(emulator);
+      if (endpoint.protocol === 'http:' && loopback.includes(endpoint.hostname)) {
+        connectAuthEmulator(auth, endpoint.origin);
+      }
+    }
     googleProvider = new GoogleAuthProvider();
-    db = getFirestore(app);
   }
-} catch (e: any) {
-  firebaseInitError = e?.message || 'Error inicializando Firebase';
+} catch (error) {
+  firebaseInitError = error instanceof Error ? error.message : 'Error inicializando Firebase';
 }

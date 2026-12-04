@@ -1,98 +1,70 @@
-import { useEffect, useMemo, useState, createContext } from 'react';
-import { Route, Routes } from 'react-router-dom';
-import './App.css';
-import { auth, googleProvider, firebaseInitError } from './firebase';
-import { OnboardingView } from './components/views/OnboardingView';
-import { onAuthStateChanged, signInWithPopup, type User } from 'firebase/auth';
+import { errorText } from './resource';
+import { useEffect, useState } from 'react';
+import { Link, Navigate, Route, Routes } from 'react-router-dom';
+import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { auth, firebaseInitError, googleProvider } from './firebase';
+import { CreateGroup, Home, InvitationView, Welcome } from './components/EntryViews';
+import { GroupView } from './components/GroupViews';
+import { ChatView } from './components/ChatView';
+import { HeaderActions } from './components/HeaderActions';
+import { Loading, Notice } from './components/shared';
 
-import { HomeView } from './components/views/HomeView';
-import ChatListView from './components/views/ChatListView';
-import ChatView from './components/views/ChatView';
-import GroupDetailView from './components/views/GroupDetailView';
-
-interface AuthContextProps {
-  user: User | null;
-}
-
-export const AuthContext = createContext<AuthContextProps>({ user: null });
-
-function App() {
+export default function App() {
   const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(Boolean(auth));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(firebaseInitError);
 
   useEffect(() => {
-    if (!auth) {
+    if (!auth) return;
+    return onAuthStateChanged(auth, (account) => {
+      setUser(account);
       setLoading(false);
-      return;
-    }
-    const unsub = onAuthStateChanged(auth, (u) => {
-      setUser(u);
+    }, (exception) => {
+      setError(errorText(exception));
       setLoading(false);
     });
-    return () => unsub();
   }, []);
 
-  const userInfo = useMemo(() => {
-    if (!user) return null;
-    return {
-      displayName: user.displayName || 'Sin nombre',
-      email: user.email || 'Sin email',
-      photoURL: user.photoURL || undefined,
-      uid: user.uid,
-    };
-  }, [user]);
-
-  async function handleGoogleLogin() {
+  async function login() {
+    if (!auth || !googleProvider) return false;
     setError(null);
+    setBusy(true);
     try {
-      if (!auth || !googleProvider) throw new Error('Firebase no está inicializado');
-      await signInWithPopup(auth, googleProvider);
-    } catch (e: any) {
-      setError(e?.message || 'Error en login');
+      const credential = await signInWithPopup(auth, googleProvider);
+      setUser(credential.user);
+      return true;
+    } catch (exception) {
+      setError(errorText(exception));
+      return false;
+    } finally {
+      setBusy(false);
     }
   }
 
-  if (firebaseInitError) {
-    return (
-      <OnboardingView
-        onGoogleLogin={handleGoogleLogin}
-        error={error}
-        firebaseInitError={firebaseInitError}
-      />
-    );
-  }
+  const access = { run: login, busy: busy || !auth, error };
+  const welcome = <Welcome login={access} />;
 
-  if (loading) {
-    return (
-      <div className="onboarding-root">
-        <div className="card-onboarding">
-          <p>Cargando...</p>
-        </div>
+  return <>
+    <header className="topbar">
+      <div className="shell topbar-inner">
+        <Link className="brand" to="/"><span aria-hidden="true">✦</span> Amigo Invisible</Link>
+        {user && <HeaderActions key={user.uid} name={user.displayName} onSignOut={() => {
+          if (auth) void signOut(auth).catch((exception: unknown) => setError(errorText(exception)));
+        }} />}
       </div>
-    );
-  }
-
-  if (userInfo) {
-    return (
-      <AuthContext.Provider value={{ user }}>
-        <Routes>
-          <Route path="/" element={<HomeView user={userInfo} />} />
-          <Route path="/groups/:groupId" element={<GroupDetailView />} />
-          <Route path="/groups/:groupId/chats" element={<ChatListView />} />
-          <Route path="/groups/:groupId/chats/:chatId" element={<ChatView />} />
-        </Routes>
-      </AuthContext.Provider>
-    );
-  }
-
-  return (
-    <OnboardingView
-      onGoogleLogin={handleGoogleLogin}
-      error={error}
-      firebaseInitError={null}
-    />
-  );
+    </header>
+    <main className="shell" id="main-content">
+      {user && <Notice error={error} />}
+      {loading ? <Loading /> : <Routes>
+        <Route path="/" element={user ? <Home key={user.uid} user={user} /> : welcome} />
+        <Route path="/unirse/:code" element={<InvitationView user={user} login={access} />} />
+        <Route path="/groups/new" element={user ? <CreateGroup user={user} /> : welcome} />
+        <Route path="/groups/:groupId" element={user ? <GroupView key={`group:${user.uid}`} user={user} /> : welcome} />
+        <Route path="/groups/:groupId/draw" element={user ? <GroupView key={`draw:${user.uid}`} user={user} draw /> : welcome} />
+        <Route path="/groups/:groupId/chats/:chatId?" element={user ? <ChatView key={user.uid} /> : welcome} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>}
+    </main>
+  </>;
 }
-
-export default App;

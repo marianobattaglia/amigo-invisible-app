@@ -1,111 +1,50 @@
 import { request } from './client';
 
-export type GroupCreateBody = {
-  name: string;
-  budget?: number;
-  drawDate?: string; // ISO
-  ownerId?: string;
-  ownerName?: string;
-  ownerEmail?: string;
-};
-export type CreateGroupResp = { id: string };
-
-export function createGroup(body: GroupCreateBody) {
-  return request<CreateGroupResp>('/groups', {
-    method: 'POST',
-    body: JSON.stringify(body),
-  });
-}
-
-export type GroupStatus = { status: string };
-
-export function getGroupStatus(groupId: string) {
-  return request<GroupStatus>(`/groups/${groupId}/status`);
-}
-
-export type AddParticipantBody = { name: string; email?: string | null; uid: string };
-export type AddParticipantResp = { id: string };
-
-export function addParticipant(groupId: string, body: AddParticipantBody) {
-  return request<AddParticipantResp>(`/groups/${groupId}/participants`, {
-    method: 'POST',
-    body: JSON.stringify(body),
-  });
-}
-
+export type BudgetType = 'maximum' | 'approximate';
 export type Group = {
   id: string;
   name: string;
-  // ... otros campos de grupo
-};
-
-export function getGroups(userId:string) {
-  return request<Group[]>(`/groups?userId=${userId}`);
-}
-
-export type Participant = {
-  uid: string;
-  name: string;
-  email: string;
-};
-
-export type GroupDetail = {
-  id: string;
-  name: string;
-  code: string;
-  participants: Participant[];
+  exchangeDate: string | null;
+  timeZone: string | null;
+  budget: number | null;
+  budgetType: BudgetType | null;
+  description: string;
   isDrawDone: boolean;
 };
-
-export function getGroupDetail(groupId: string) {
-  return request<GroupDetail>(`/groups/${groupId}`);
-}
-
-export function drawGroup(groupId: string) {
-  return request<{ ok: boolean; count: number }>(`/groups/${groupId}/draw`, {
-    method: 'POST',
-  });
-}
-
-export type Assignment = {
-  receiver: Participant;
-  giver: Participant;
+export type Participant = { uid: string; name: string };
+export type GroupDetail = Group & { ownerId: string; participants: Participant[] };
+export type Invitation = { name: string; names: string[]; closed: string | null; alreadyMember: boolean };
+export type Wish = { own: string; recipient: string };
+export type Chat = { id: string; name: string; role: 'secret' | 'recipient' | 'archive' };
+export type Message = { id: string; text: string; mine: boolean; timestamp: string };
+export type GroupCreateBody = {
+  name: string;
+  ownerName: string;
+  budget: number;
+  budgetType: BudgetType;
+  exchangeDate: string;
+  timeZone: string;
+  description: string;
 };
 
-export function getAssignment(groupId: string, userId: string) {
-  return request<Assignment>(`/groups/${groupId}/assignments?userId=${userId}`);
-}
+const url = (id: string) => `/groups/${encodeURIComponent(id)}`;
+const messages = (id: string, chat: string) => `${url(id)}/chats/${encodeURIComponent(chat)}/messages`;
+const body = (method: string, value: object) => ({ method, body: JSON.stringify(value) });
 
-// Chat types
-export type Chat = {
-  id: string;
-  groupId: string;
-  participants: string[];
-};
+export const getGroups = () => request<Group[]>('/groups');
+export const getGroup = (id: string) => request<GroupDetail>(url(id));
+export const createGroup = (value: GroupCreateBody) => request<{ id: string }>('/groups', body('POST', value));
+export const getInvitation = (code: string) => request<Invitation>(`/invitations/${encodeURIComponent(code)}`);
+export const joinGroup = (code: string, name: string) => request<{ id: string }>(`${url(code)}/participants`, body('POST', { name }));
+export const drawGroup = (id: string, exclusions: [string, string][]) => request<unknown>(`${url(id)}/draw`, body('POST', { exclusions }));
+export const getWishes = (id: string) => request<Wish>(`${url(id)}/wishes`);
+export const saveWish = (id: string, text: string) => request<{ text: string }>(`${url(id)}/wishes`, body('PUT', { text }));
+export const getChats = (id: string) => request<Chat[]>(`${url(id)}/chats`);
+export const getMessages = (id: string, chat: string) => request<Message[]>(messages(id, chat));
+export const sendMessage = (id: string, chat: string, text: string) => request<Message>(messages(id, chat), body('POST', { text }));
 
-export type Message = {
-  id: string;
-  senderId: string;
-  text: string;
-  timestamp: string; // ISO Date
-};
+export type ChatNotification = { groupId: string; groupName: string; chatId: string; chatName: string; timestamp: string };
 
-export function getChats(userId: string) {
-  return request<Chat[]>(`/chats?userId=${userId}`);
-}
-
-export function getMessages(groupId: string, chatId: string) {
-  return request<Message[]>(`/groups/${groupId}/chats/${chatId}/messages`);
-}
-
-export type SendMessageBody = {
-  senderId: string;
-  text: string;
-};
-
-export function sendMessage(groupId: string, chatId: string, body: SendMessageBody) {
-  return request<Message>(`/groups/${groupId}/chats/${chatId}/messages`, {
-    method: 'POST',
-    body: JSON.stringify(body),
-  });
-}
+export const getNotifications = () => request<ChatNotification[]>('/notifications');
+export const markChatRead = (id: string, chat: string, messageId: string) =>
+  request<{ cleared: boolean }>(`${url(id)}/chats/${encodeURIComponent(chat)}/read`, body('PUT', { messageId }));
