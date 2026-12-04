@@ -196,6 +196,48 @@ app.post('/groups', route(async (req, res) => {
   res.status(201).json(result);
 }));
 
+app.patch('/groups/:groupId', route(async (req, res) => {
+  const group = groupRef(req.params.groupId);
+  const input = req.body;
+  const allowed = ['name', 'description', 'budget', 'budgetType', 'exchangeDate', 'timeZone'];
+  if (!input || typeof input !== 'object' || Array.isArray(input) || !Object.keys(input).length || Object.keys(input).some((key) => !allowed.includes(key))) throw new HttpError(400, 'Revisá los campos del grupo.');
+  const result = await db.runTransaction(async (tx) => {
+    const data = await organizer(group, req.user.uid, tx, 'Solo quien organiza puede editar el grupo.');
+    const fields = {};
+    const updates = {};
+    if ('name' in input) {
+      updates.name = clean(input.name);
+      if (!updates.name || updates.name.length > 100) fields.name = 'Ingresá un nombre de hasta 100 caracteres.';
+    }
+    if ('description' in input) {
+      updates.description = clean(input.description);
+      if (typeof input.description !== 'string' || updates.description.length > 2000) fields.description = 'Usá hasta 2000 caracteres.';
+    }
+    if ('budget' in input) {
+      updates.budget = input.budget;
+      if (typeof input.budget !== 'number' || !Number.isFinite(input.budget) || input.budget <= 0) fields.budget = 'Ingresá un monto positivo.';
+    }
+    if ('budgetType' in input) {
+      updates.budgetType = input.budgetType;
+      if (!['maximum', 'approximate'].includes(input.budgetType)) fields.budgetType = 'Elegí una modalidad.';
+    }
+    if ('timeZone' in input && (data.timeZone || !('exchangeDate' in input))) fields.timeZone = 'No se puede modificar la zona horaria.';
+    if ('exchangeDate' in input) {
+      const zone = data.timeZone || input.timeZone;
+      const days = zone ? calendarDays(input.exchangeDate, zone) : null;
+      if (days === null || days < 0) fields.exchangeDate = 'Elegí hoy o una fecha futura válida.';
+      else {
+        updates.exchangeDate = input.exchangeDate;
+        if (!data.timeZone) updates.timeZone = zone;
+      }
+    }
+    if (Object.keys(fields).length) throw new HttpError(400, 'Revisá los campos del grupo.', fields);
+    if (Object.keys(updates).length) tx.update(group, updates);
+    return summary(group.id, { ...data, ...updates });
+  });
+  res.json(result);
+}));
+
 app.get('/groups/:groupId', route(async (req, res) => {
   const group = groupRef(req.params.groupId);
   const data = await member(group, req.user.uid);

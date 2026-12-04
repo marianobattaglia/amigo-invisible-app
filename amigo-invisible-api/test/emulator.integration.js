@@ -48,6 +48,30 @@ assert.equal((await api(group, { idToken: 'invalid' })).status, 401);
 assert.equal((await api(group, outsider)).status, 404);
 assert.equal((await api(group + '/participants', guest, 'POST', { name: guest.name, uid: outsider.localId })).data.id, guest.localId);
 assert.equal((await api(group + '/participants', guest, 'POST', { name: 'Ignored' })).status, 200);
+assert.equal((await api(group, guest, 'PATCH', { name: 'No autorizado' })).status, 403);
+assert.equal((await api(group, outsider, 'PATCH', { name: 'No autorizado' })).status, 404);
+assert.equal((await api('/groups/inexistente', owner, 'PATCH', { name: 'No existe' })).status, 404);
+assert.equal((await api(group, owner, 'PATCH', { ownerId: guest.localId })).status, 400);
+assert.equal((await api(group, owner, 'PATCH', { exchangeDate: '2000-01-01' })).status, 400);
+assert.equal((await api(group, owner, 'PATCH', { budget: 0 })).status, 400);
+assert.equal((await api(group, owner, 'PATCH', { name: '' })).status, 400);
+assert.equal((await api(group, owner, 'PATCH', { budgetType: 'invalido' })).status, 400);
+assert.equal((await api(group, owner, 'PATCH', { description: 'x'.repeat(2001) })).status, 400);
+assert.equal((await api(group, owner, 'PATCH', { exchangeDate: '2024-02-30' })).status, 400);
+const todayInGroup = new Intl.DateTimeFormat('en-CA', { timeZone: input.timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+assert.equal((await api(group, owner, 'PATCH', { exchangeDate: todayInGroup })).status, 200);
+assert.equal((await api(group, owner, 'PATCH', { exchangeDate: input.exchangeDate })).status, 200);
+const edits = await Promise.all([
+  api(group, owner, 'PATCH', { name: 'Nuevo nombre', budgetType: 'maximum' }),
+  api(group, owner, 'PATCH', { description: 'Nueva descripción', budget: 50 }),
+]);
+assert.ok(edits.every(({ status }) => status === 200));
+const edited = (await api(group, owner)).data;
+assert.equal(edited.name, 'Nuevo nombre');
+assert.equal(edited.description, 'Nueva descripción');
+assert.equal(edited.budget, 50);
+assert.equal(edited.budgetType, 'maximum');
+assert.equal((await api(group, owner, 'PATCH', { name: input.name, budget: input.budget, budgetType: input.budgetType, description: input.description })).status, 200);
 assert.equal((await api(group, owner)).data.participants.length, 2);
 assert.equal((await api(group + '/participants/' + owner.localId, guest, 'DELETE')).status, 403);
 assert.equal((await api(group, outsider, 'DELETE')).status, 404);
@@ -109,11 +133,16 @@ for (const [giver, receiver] of members) {
 const oldPair = [owner.localId, guest.localId].sort().join('_');
 await legacy.collection('chats').doc(oldPair).collection('messages').add({ text: 'Mensaje anterior', senderId: owner.localId, timestamp: new Date() });
 assert.equal((await api(`/groups/ABC123-${testRun}`, owner)).data.exchangeDate, null);
+assert.equal((await api(`/groups/${legacy.id}`, owner, 'PATCH', { exchangeDate: '2099-12-24', timeZone: 'zona-invalida' })).status, 400);
 const legacyChats = (await api(`/groups/ABC123-${testRun}/chats`, guest)).data;
 assert.equal(legacyChats.length, 3);
 const history = `/groups/ABC123-${testRun}/chats/${role(legacyChats, 'archive').id}/messages`;
 assert.equal((await api(history, guest)).data[0].text, 'Mensaje anterior');
 assert.equal((await api(history, guest, 'POST', { text: 'Bloqueado' })).status, 405);
+assert.equal((await api(`/groups/${legacy.id}`, owner, 'PATCH', { exchangeDate: '2099-12-24', timeZone: 'America/Argentina/Buenos_Aires' })).status, 200);
+assert.equal((await api(`/groups/${legacy.id}`, owner)).data.timeZone, 'America/Argentina/Buenos_Aires');
+assert.equal((await api(history, guest)).data[0].text, 'Mensaje anterior');
+assert.equal((await api(`/invitations/${legacy.id}`)).data.closed, 'El grupo ya fue sorteado.');
 
 const legacyPending = db.collection('groups').doc(`PEND01-${testRun}`);
 await legacyPending.set({ name: 'Pendiente anterior', status: 'created', ownerId: owner.localId });
@@ -131,8 +160,19 @@ assert.equal((await legacyPending.collection('assignments').get()).size, racing[
 
 const expired = db.collection('groups').doc(`EXPIRED-${testRun}`);
 await expired.set({ ...input, exchangeDate: '2020-01-01', status: 'created', ownerId: owner.localId });
+await expired.collection('participants').doc(owner.localId).set({ name: owner.name });
 assert.equal((await api(`/invitations/EXPIRED-${testRun}`)).data.closed, 'El intercambio ya finalizó.');
 assert.equal((await api(`/groups/EXPIRED-${testRun}/participants`, guest, 'POST', {})).status, 409);
+assert.equal((await api(`/groups/${expired.id}`, owner, 'PATCH', { exchangeDate: '2099-12-24' })).status, 200);
+assert.equal((await api(`/invitations/${expired.id}`)).data.closed, null);
+assert.equal((await api(`/groups/${expired.id}/participants`, guest, 'POST', { name: guest.name })).status, 201);
+await db.collection('groups').doc(id).update({ exchangeDate: '2020-01-01' });
+assert.equal((await api(`/invitations/${id}`)).data.closed, 'El grupo ya fue sorteado.');
+assert.equal((await api(group, owner, 'PATCH', { exchangeDate: '2099-12-24' })).status, 200);
+assert.equal((await api(group, owner)).data.isDrawDone, true);
+assert.equal((await api(`/invitations/${id}`)).data.closed, 'El grupo ya fue sorteado.');
+assert.equal((await api(group + '/participants', outsider, 'POST', {})).status, 409);
+assert.equal((await api(receiverThread, guest)).data[0].text, 'Hola');
 await legacy.update({ status: 'deleting' });
 assert.equal((await api('/groups/' + legacy.id, guest, 'DELETE')).status, 404);
 assert.equal((await api('/groups/' + legacy.id, owner, 'DELETE')).status, 200);

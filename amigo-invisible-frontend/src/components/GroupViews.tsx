@@ -3,9 +3,9 @@ import { useCallback, useRef, useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import type { User } from 'firebase/auth';
 import { ApiError } from '../api/client';
-import { drawGroup, getChats, getGroup, getWishes, saveWish, type GroupDetail, type Participant } from '../api/groups';
+import { drawGroup, getChats, getGroup, getWishes, saveWish, updateGroup, type GroupDetail, type Participant, type GroupCreateBody } from '../api/groups';
 import { useNotifications } from '../notificationContext';
-import { budgetLabel, exchangeLabel, remainingDays } from '../exchange';
+import { budgetLabel, exchangeLabel, remainingDays, currentZone, today } from '../exchange';
 import { Back, Heading, Hero, LinkedText, Loading, Members, Notice } from './shared';
 
 export function GroupView({ user, draw = false }: { user: User; draw?: boolean }) {
@@ -25,10 +25,59 @@ export function GroupView({ user, draw = false }: { user: User; draw?: boolean }
   const feedback = typeof state?.operationError === 'string' ? state.operationError : undefined;
   return <>
     <Notice error={feedback} />
+    <div className="group-navigation"><Back to="/" />{data.ownerId === (data.viewerId ?? user.uid) && <EditGroup key={`${groupId}:${revision}`} group={data} refresh={() => setRevision((value) => value + 1)} />}</div>
     {data.isDrawDone
       ? <DrawnGroup key={groupId} group={data} user={user} now={now} />
       : <WaitingGroup key={groupId} group={data} user={user} ended={ended} refresh={() => setRevision((value) => value + 1)} />}
   </>;
+}
+
+function EditGroup({ group, refresh }: { group: GroupDetail; refresh: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [error, setError] = useState('');
+  const [pending, setPending] = useState(false);
+  const startOperation = useOperationSignal();
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const changes: Partial<Omit<GroupCreateBody, 'ownerName'>> = {};
+    const name = String(form.get('name') ?? '').trim();
+    const description = String(form.get('description') ?? '').trim();
+    const budget = Number(form.get('budget'));
+    const budgetType = form.get('budgetType') as GroupCreateBody['budgetType'];
+    const date = String(form.get('exchangeDate') ?? '');
+    if (!name || !Number.isFinite(budget) || budget <= 0) return setError('Ingresá un nombre y un monto positivo.');
+    if (name !== group.name) changes.name = name;
+    if (description !== group.description) changes.description = description;
+    if (budget !== group.budget) changes.budget = budget;
+    if (budgetType !== group.budgetType) changes.budgetType = budgetType;
+    if (date !== (group.exchangeDate ?? '')) {
+      const zone = group.timeZone || currentZone();
+      if (!date || date < today(zone)) return setError('Elegí hoy o una fecha futura.');
+      changes.exchangeDate = date;
+      if (!group.timeZone) changes.timeZone = zone;
+    }
+    if (!Object.keys(changes).length) { dialog.current?.close(); return; }
+    const signal = startOperation();
+    setPending(true); setError('');
+    try {
+      await updateGroup(group.id, changes, signal);
+      if (!signal.aborted) { dialog.current?.close(); refresh(); }
+    } catch (exception) { if (!signal.aborted) setError(errorText(exception)); }
+    finally { if (!signal.aborted) setPending(false); }
+  }
+  return <><button type="button" className="edit-group-button" aria-label="Editar grupo" title="Editar grupo" onClick={() => { setError(''); dialog.current?.showModal(); }}><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4Z" /></svg></button>
+    <dialog ref={dialog} aria-labelledby="edit-group-title" onCancel={(event) => { if (pending) event.preventDefault(); }}>
+      <form className="stack" onSubmit={submit}>
+        <h2 id="edit-group-title">Editar grupo</h2>
+        <label htmlFor="edit-name">Nombre del grupo</label><input id="edit-name" name="name" defaultValue={group.name} maxLength={100} required />
+        <label htmlFor="edit-budget">Monto</label><input id="edit-budget" name="budget" type="number" min="0.01" step="any" defaultValue={group.budget ?? ''} required />
+        <label htmlFor="edit-type">Modalidad</label><select id="edit-type" name="budgetType" defaultValue={group.budgetType ?? 'maximum'}><option value="maximum">Máximo</option><option value="approximate">Aproximado</option></select>
+        <label htmlFor="edit-date">Fecha de entrega</label><input id="edit-date" name="exchangeDate" type="date" defaultValue={group.exchangeDate ?? ''} />
+        <label htmlFor="edit-description">Descripción</label><textarea id="edit-description" name="description" maxLength={2000} defaultValue={group.description} />
+        <Notice error={error} /><div className="inline"><button type="button" className="button white" disabled={pending} onClick={() => dialog.current?.close()}>Cancelar</button><button className="button" disabled={pending}>{pending ? 'Guardando…' : 'Guardar'}</button></div>
+      </form>
+    </dialog></>;
 }
 
 function WaitingGroup({ group, user, ended, refresh }: { group: GroupDetail; user: User; ended: boolean; refresh: () => void }) {
@@ -44,7 +93,6 @@ function WaitingGroup({ group, user, ended, refresh }: { group: GroupDetail; use
     }
   }
   return <>
-    <Back to="/" />
     <Heading title={group.name}><GroupMetadata group={group} /></Heading>
     {group.description && <p className="description">{group.description}</p>}
     <div className="layout">
@@ -205,7 +253,6 @@ function DrawnGroup({ group, user, now }: { group: GroupDetail; user: User; now:
   }
 
   return <>
-    <Back to="/" />
     <Hero title={group.name}>
       <p className="welcome-label">{current ? `¡Qué bueno que estés acá, ${current.name}!` : '¡Bienvenido al grupo!'}</p>
       <GroupMetadata group={group} />

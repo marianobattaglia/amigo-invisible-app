@@ -67,6 +67,9 @@ main.shell { padding-block: 1rem 3rem; }
 .page-heading { margin-block: .4rem 1.3rem; overflow-wrap: anywhere; }
 .page-heading p { color: var(--muted); margin-top: .5rem; }
 .back { display: inline-flex; min-height: 44px; align-items: center; color: var(--deep-pine); font-weight: 700; padding: 0; border: none; background: none; }
+.group-navigation { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.edit-group-button { display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid var(--border); border-radius: 50%; background: var(--mint); color: var(--deep-pine); opacity: .65; cursor: pointer; }
+.edit-group-button:hover, .edit-group-button:focus-visible { opacity: 1; border-color: var(--pine); }
 .layout { display: grid; gap: 1.2rem; }
 .layout > * { min-width: 0; }
 .section { margin-block: 1.15rem; }

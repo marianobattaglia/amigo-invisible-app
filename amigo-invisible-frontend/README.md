@@ -44,8 +44,11 @@ Para probar el build local, ejecutá `npm run build` seguido de `npm run preview
 | `/groups/new` | Formulario de nombre, organizador, presupuesto, fecha de intercambio y descripción. |
 | `/unirse/:code` | Vista previa con nombre del grupo e integrantes. La ruta conserva la invitación durante el login. |
 | `/groups/:groupId` | Sala previa con enlace e integrantes, o grupo sorteado con cuenta regresiva, deseo editable y chats. |
+
 | `/groups/:groupId/draw` | Sorteo directo o configuración de exclusiones entre pares, disponible para el organizador. |
 | `/groups/:groupId/chats/:chatId` | Conversación de rol con identificador opaco. El historial anterior de pares recíprocos es de solo lectura. |
+
+El creador puede editar desde el grupo el nombre, descripción, monto, modalidad y fecha de entrega. La nueva fecha debe ser hoy o posterior; cambiar la fecha de un grupo vencido actualiza su estado sin alterar el sorteo ni los mensajes.
 
 La SPA usa Firebase Auth para la sesión. Los controles circulares del encabezado abren las notificaciones de chats sin leer y el menú de cuenta, que incluye Cerrar sesión. En el chat, solo se desplazan los mensajes. El campo de escritura y el botón Enviar permanecen al pie de la pantalla. Los separadores agrupan mensajes por día según la zona del navegador y cada burbuja muestra el texto y la hora en formato de 24 horas. Si el destinatario todavía no guardó un deseo, su tarjeta muestra ese estado. El cliente HTTP adjunta el ID token y refresca el chat abierto mediante la API. Los deseos se comparten con la persona asignada para regalar al autor. El presupuesto y la fecha se muestran según los datos del grupo. El contador compara días calendario en la zona del intercambio. El día de la entrega se indica que es hoy, y los días siguientes se muestra Finalizado.
 
