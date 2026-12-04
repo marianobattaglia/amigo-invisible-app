@@ -1,10 +1,10 @@
 import { errorText, useCalendarClock, useResource, useSlowOperation, useOperationSignal } from '../resource';
-import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { getChats, getMessages, markChatRead, sendMessage, type Chat, type Message } from '../api/groups';
 import { ApiError } from '../api/client';
 import { currentZone, today } from '../exchange';
-import { Back, Heading, Loading, Notice } from './shared';
+import { Back, Heading, LinkedText, Loading, Notice } from './shared';
 
 const weekday = new Intl.DateTimeFormat('es-AR', { weekday: 'long' });
 const dateLabel = new Intl.DateTimeFormat('es-AR');
@@ -24,9 +24,9 @@ export function ChatView() {
   const chats = useResource(groupId, load);
   const back = `/groups/${groupId}`;
   if (!chatId) return <Navigate to={back} replace />;
-  if (!chats?.data) return <><Back to="/" /><Loading error={chats.error} retry={chats.retry} slow={chats.slow} /></>;
+  if (!chats?.data) return <div className="narrow chat-screen"><Back to="/" /><div className="chat-status"><Loading error={chats.error} retry={chats.retry} slow={chats.slow} /></div></div>;
   const chat = chats.data.find(({ id }) => id === chatId);
-  if (!chat) return <><Back to={back} /><Notice error="No se encontró este chat. Abrilo desde el grupo." /></>;
+  if (!chat) return <div className="narrow chat-screen"><Back to={back} /><div className="chat-status"><Notice error="No se encontró este chat. Abrilo desde el grupo." /></div></div>;
   return <Thread key={`${groupId}:${chatId}`} groupId={groupId} chat={chat} />;
 }
 
@@ -40,6 +40,8 @@ function Thread({ groupId, chat }: { groupId: string; chat: Chat }) {
   const version = useRef(0);
   const read = useRef<string | undefined>(undefined);
   const scroll = useRef<HTMLOListElement>(null);
+  const followEnd = useRef(true);
+  const initialized = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -79,10 +81,12 @@ function Thread({ groupId, chat }: { groupId: string; chat: Chat }) {
     return { message, date, day: Number.isFinite(date.getTime()) ? today(zone, date) : null };
   });
 
-  const count = messages?.length;
-  useEffect(() => {
-    if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
-  }, [count]);
+  useLayoutEffect(() => {
+    const list = scroll.current;
+    if (!list || !messages) return;
+    if (!initialized.current || followEnd.current) list.scrollTop = list.scrollHeight;
+    initialized.current = true;
+  }, [messages]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -93,6 +97,7 @@ function Thread({ groupId, chat }: { groupId: string; chat: Chat }) {
     try {
       const message = await sendMessage(groupId, chat.id, text, signal);
       version.current++;
+      followEnd.current = true;
       setMessages((previous) => [...(previous ?? []).filter(({ id }) => id !== message.id), message]);
       setText('');
     } catch (exception) {
@@ -107,14 +112,17 @@ function Thread({ groupId, chat }: { groupId: string; chat: Chat }) {
     <Heading title={chat.name} />
     <section className="panel thread">
       {!messages ? <Loading error={error} /> : messages.length === 0 ? <p className="muted">Todavía no hay mensajes.</p> : null}
-      <ol className="messages" ref={scroll} role="log" aria-label="Mensajes" aria-live="polite">
+      <ol className="messages" ref={scroll} role="log" aria-label="Mensajes" aria-live="polite" onScroll={(event) => {
+        const list = event.currentTarget;
+        followEnd.current = list.scrollHeight - list.clientHeight - list.scrollTop < 48;
+      }}>
         {timeline?.map(({ message, date, day }, index) => (
           <Fragment key={message.id}>
             {day && day !== timeline[index - 1]?.day && (
               <li className="date-separator"><time dateTime={day}>{dayLabel(date, day, currentDay)}</time></li>
             )}
             <li className={`message-bubble${message.mine ? ' mine' : ''}`}>
-              <p className="preserve">{message.text}</p>
+              <LinkedText text={message.text} />
               {day && <time className="message-time" dateTime={message.timestamp}>{messageTime.format(date)}</time>}
             </li>
           </Fragment>

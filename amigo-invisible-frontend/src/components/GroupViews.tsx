@@ -5,7 +5,7 @@ import type { User } from 'firebase/auth';
 import { ApiError } from '../api/client';
 import { drawGroup, getChats, getGroup, getWishes, saveWish, type GroupDetail, type Participant } from '../api/groups';
 import { budgetLabel, exchangeLabel, remainingDays } from '../exchange';
-import { Back, Heading, Hero, Loading, Members, Notice } from './shared';
+import { Back, Heading, Hero, LinkedText, Loading, Members, Notice } from './shared';
 
 export function GroupView({ user, draw = false }: { user: User; draw?: boolean }) {
   const { groupId = '' } = useParams();
@@ -218,7 +218,7 @@ function DrawnGroup({ group, user, now }: { group: GroupDetail; user: User; now:
         <section className="panel wish stack">
           <h2>Mi regalo / deseo</h2>
           {wishes?.data ? <>
-            <p className="preserve">{ownText || 'Contale a tu amigo invisible qué te gustaría recibir.'}</p>
+            <LinkedText text={ownText || 'Contale a tu amigo invisible qué te gustaría recibir.'} />
             <button className="button" onClick={openWish}>{ownText ? 'Editar mi deseo' : 'Elegir mi regalo'}</button>
           </> : <Loading error={wishes.error} retry={wishes.retry} slow={wishes.slow} />}
         </section>
@@ -234,7 +234,7 @@ function DrawnGroup({ group, user, now }: { group: GroupDetail; user: User; now:
         {wishes?.data && <section className="panel stack recipient-wish">
           <h3>Deseo de tu destinatario</h3>
           {wishes.data.recipient
-            ? <p className="preserve">{wishes.data.recipient}</p>
+            ? <LinkedText text={wishes.data.recipient} />
             : <p className="muted">Tu destinatario todavía no eligió su deseo.</p>}
         </section>}
       </section>
