@@ -40,6 +40,7 @@ En el `.env` de la API configurá `GCLOUD_PROJECT=demo-amigo-invisible`, `FIREBA
 node --check src/index.js
 node --check src/firebase.js
 node --check src/exchange.js
+node --check src/draw-audit.js
 node --test test/exchange.test.js
 node --check api/index.js
 curl -fsS http://localhost:4000/health
@@ -54,6 +55,7 @@ Las rutas de grupos requieren `Authorization: Bearer <idToken>` de Firebase Auth
 | Método y ruta | Entrada y respuesta |
 | --- | --- |
 | `GET /`, `GET /health` | Diagnóstico público. |
+| `GET /ops/groups/:groupId/draw-audit` | Auditoría operativa de solo lectura. Requiere la credencial operativa del entorno. |
 | `GET /groups` | Grupos del usuario autenticado. |
 | `POST /groups` | `name`, `ownerName`, `budget` positivo, `budgetType` (`maximum` o `approximate`), `exchangeDate` (YYYY-MM-DD), `timeZone` IANA y `description` opcional. Devuelve 201 con `id`. |
 | `GET /groups/:groupId` | Resumen, integrantes, organizador y estado de sorteo para miembros. |
@@ -73,11 +75,15 @@ Las rutas de grupos requieren `Authorization: Bearer <idToken>` de Firebase Auth
 | `DELETE /groups/:groupId` | Organizador. Borra grupo y subcolecciones. |
 | `DELETE /groups/:groupId/participants/:participantId` | Organizador. Quita otro participante antes del sorteo. |
 
+### Auditoría operativa del sorteo
+
+Consultá la [guía de auditoría de sorteos](docs/auditoria-sorteo.md) para configurar credenciales, consultar desde la terminal e interpretar el reporte. El [índice de documentación](docs/README.md) reúne las guías de la API.
+
 ## Datos y acceso
 
 Firebase Admin opera con credenciales del servidor. Las reglas del monorepo impiden acceso directo desde el SDK cliente. La API comprueba pertenencia, rol de organizador, asignaciones y acceso a cada conversación. Los contratos de grupos y chats anteriores que aceptaban UIDs para seleccionar identidad requieren actualizar el cliente junto con la API.
 
-`groups/{groupId}` guarda presupuesto y modalidad, `exchangeDate`, `timeZone`, descripción, organizador y estado. Los códigos existentes siguen siendo el ID del documento. `drawDate` representa el sorteo. Los grupos históricos que carecen de `exchangeDate` quedan sin fecha de entrega. La incorporación y el sorteo usan transacciones sobre el grupo y su padrón.
+`groups/{groupId}` guarda presupuesto y modalidad, `exchangeDate`, `timeZone`, descripción, organizador y estado. Los códigos existentes siguen siendo el ID del documento. `drawDate` representa el sorteo. Los grupos históricos que carecen de `exchangeDate` quedan sin fecha de entrega. La incorporación y el sorteo usan transacciones sobre el grupo y su padrón. Los sorteos nuevos crean `groups/{groupId}/drawAudit/confirmed` al confirmar las asignaciones. El documento contiene versión, fecha, padrón, exclusiones y huella del resultado. Se conserva durante la vida del grupo y se elimina con sus subcolecciones.
 
 Cada envío registra un aviso por chat bajo el participante receptor en la misma transacción. El aviso proyecta el rol y un identificador opaco. La campana se activa para mensajes enviados con esta versión.
 

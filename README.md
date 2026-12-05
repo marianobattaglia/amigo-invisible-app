@@ -98,6 +98,10 @@ Configurá `CLIENT_ORIGIN` con el origen exacto de la SPA, autorizá el dominio 
 2. Coordiná una ventana de publicación para cambiar las reglas, la API y la SPA. Aplicá primero las reglas de Firestore, que cierran las lecturas directas. Publicá enseguida la API autenticada en Render y el build compatible en Vercel. Durante el intervalo, los clientes de la versión anterior pueden perder acceso a mensajes o grupos.
 3. Recargá la SPA y verificá login, CORS, `/health`, invitación, sorteo, deseos y ambos chats. Confirmá que las reglas instaladas bloquean las consultas de asignaciones y mensajes desde el SDK cliente.
 
+### Habilitar la auditoría del sorteo
+
+Publicá la API primero en staging y después en producción. En cada ambiente, configurá un `DRAW_AUDIT_TOKEN_SHA256` distinto en el servidor, ejecutá una consulta autorizada sobre un grupo de prueba y comprobá el rechazo sin credencial. La comprobación se hace contra la URL HTTPS de la API. La SPA y las reglas de Firestore conservan su configuración. Los pasos de generación, rotación y consulta están en la [guía de la API](amigo-invisible-api/README.md#auditoría-operativa-del-sorteo).
+
 ### Revertir un despliegue
 
 Conservá las reglas que bloquean el acceso directo y apuntá el frontend y la API a una pareja de versiones compatible con la autenticación y el chat privado. Si es la primera publicación de este contrato y todavía no existe otra pareja compatible, corregí y redeplegá el primer build compatible. Los datos nuevos y los históricos se conservan en Firestore.
