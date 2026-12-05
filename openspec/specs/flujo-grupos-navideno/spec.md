@@ -170,10 +170,25 @@ Cada integrante SHALL poder abrir un chat con su amigo invisible bajo un alias y
 
 #### Scenario: Presentación y envío
 - **WHEN** un participante abre un chat
-- **THEN** el panel tiene separación inferior y esquinas inferiores redondeadas y el compositor queda fijo cuando está habilitado
-- **AND** debajo del título se muestra «Chat anónimo, no reveles quién sos» para el destinatario o «Pedile pistas y adiviná quién es» para el amigo invisible, en una línea visual
-- **AND** la hora es más chica y menos prominente que el mensaje, con contraste legible, y la barra de desplazamiento no tapa las burbujas
-- **AND** durante el envío el botón dice «Enviando…» sin deformar el campo
+- **THEN** el compositor queda fijo al pie cuando está habilitado
+- **AND** la hora conserva menor énfasis visual y contraste legible, y la barra de desplazamiento no tapa las burbujas
+- **AND** durante el envío el botón circular conserva el ícono de envío, queda gris y deshabilitado e indica el estado a tecnologías de asistencia
+- **AND** una acción adicional de envío mientras la solicitud está pendiente no crea otra solicitud y, ante un error, el usuario conserva su borrador
+
+#### Scenario: Identidad visual por rol
+- **WHEN** se abre un chat con el Amigo Invisible o con el destinatario
+- **THEN** el chat con el Amigo Invisible usa verde pino y dorado, el alias y un avatar de incógnito, con un aviso para pedir pistas
+- **AND** el chat con el destinatario usa una cabecera clara, burbujas blancas y menta y un botón de envío coral, con el nombre e inicial del destinatario y un aviso para no revelar la identidad del remitente
+- **AND** el avatar circular aparece en la cabecera y junto a cada mensaje recibido, y los enviados se muestran sin avatar
+
+#### Scenario: Campo de texto adaptable
+- **WHEN** una persona escribe, pega o borra texto en un chat editable
+- **THEN** el campo comienza compacto, crece según el contenido hasta el doble de su altura inicial y vuelve a achicarse al reducir el texto
+- **AND** el campo permite desplazar el texto restante al alcanzar el límite y el botón sigue accesible al pie
+
+#### Scenario: Apariencia de conversación archivada
+- **WHEN** se abre un chat archivado
+- **THEN** la cabecera y los mensajes recibidos usan un avatar genérico y el hilo usa un estilo neutro y de solo lectura
 
 ### Requirement: Cuenta y notificaciones en el encabezado
 El encabezado autenticado SHALL mostrar un control circular de cuenta con acceso a cerrar sesión y una campana que indica chats con mensajes nuevos sin leer.
@@ -187,6 +202,11 @@ El encabezado autenticado SHALL mostrar un control circular de cuenta con acceso
 #### Scenario: Botones circulares
 - **WHEN** se muestran botones circulares en el encabezado
 - **THEN** se ven sin borde decorativo y conservan el indicador visible de foco
+
+#### Scenario: Cuenta y notificaciones dentro del chat
+- **WHEN** una persona abre un chat autenticado
+- **THEN** en móvil la campana y el perfil se muestran en la cabecera del chat y conservan sus acciones y avisos
+- **AND** en escritorio están en el encabezado global y no se duplican en el chat
 
 ### Requirement: Acceso a rutas y recursos privados
 La SPA SHALL resolver sesión y acceso antes de mostrar contenido privado. La API SHALL verificar el token y el permiso sobre cada recurso privado con independencia de la ruta usada para llegar.

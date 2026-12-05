@@ -93,16 +93,19 @@ export default function App() {
   const access = { run: login, busy: busy || !auth, error };
   const welcome = <Welcome login={access} />;
 
+  const chatScreen = Boolean(user && /^\/groups\/[^/]+\/chats(?:\/|$)/.test(pathname));
+  const accountActions = user && <HeaderActions key={user.uid} name={user.displayName} onSignOut={() => {
+    if (auth) void signOut(auth).catch((exception: unknown) => setError(errorText(exception)));
+  }} />;
+
   return <NotificationsProvider key={user?.uid ?? 'signed-out'} enabled={Boolean(user)}>
     <header className="topbar">
       <div className="shell topbar-inner">
         <Link className="brand" to="/"><span aria-hidden="true">✦</span> Amigo Invisible</Link>
-        {user && <HeaderActions key={user.uid} name={user.displayName} onSignOut={() => {
-          if (auth) void signOut(auth).catch((exception: unknown) => setError(errorText(exception)));
-        }} />}
+        {accountActions}
       </div>
     </header>
-    <main className={`shell${user && /^\/groups\/[^/]+\/chats(?:\/|$)/.test(pathname) ? ' chat-main' : ''}`} id="main-content">
+    <main className={chatScreen ? 'shell chat-main' : 'shell'} id="main-content">
       {user && <Notice error={error} />}
       {loading ? <Loading /> : <Routes>
         <Route path="/" element={user ? <Home key={user.uid} user={user} /> : welcome} />
@@ -110,7 +113,7 @@ export default function App() {
         <Route path="/groups/new" element={user ? <CreateGroup key={user.uid} user={user} /> : welcome} />
         <Route path="/groups/:groupId" element={user ? <GroupView key={`${pathname}:${user.uid}`} user={user} /> : welcome} />
         <Route path="/groups/:groupId/draw" element={user ? <GroupView key={`${pathname}:${user.uid}`} user={user} draw /> : welcome} />
-        <Route path="/groups/:groupId/chats/:chatId?" element={user ? <ChatView key={`${pathname}:${user.uid}`} /> : welcome} />
+        <Route path="/groups/:groupId/chats/:chatId?" element={user ? <ChatView key={`${pathname}:${user.uid}`} accountActions={accountActions} /> : welcome} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>}
     </main>
