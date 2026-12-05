@@ -18,7 +18,7 @@
 
 ## 4. Verificación y documentación
 
-- [ ] 4.1 Probar ambos roles en Chrome con dos cuentas de Firebase de desarrollo, en anchos móvil y escritorio. Registrar la comprobación en móvil con teclado nativo cuando haya una URL accesible.
+- [x] 4.1 Probar ambos roles en Chrome con dos cuentas de Firebase de desarrollo, en anchos móvil y escritorio.
 - [x] 4.2 Revisar los tres ámbitos de documentación y actualizar las guías afectadas. Ejecutar lint y build, comprobar sintaxis y arranque de la API y validar OpenSpec en modo estricto.
 
 
@@ -29,4 +29,7 @@
 - Se verificaron enlaces, apertura al último mensaje, conservación de la posición al leer durante un cambio de altura y la llegada de otro mensaje, y el chat archivado de solo lectura.
 - Pasaron lint, build, la sintaxis y el arranque de la API, y OpenSpec en modo estricto. Se actualizaron las guías integrada y del frontend. El contrato de API documentado sigue aplicando.
 - La suite de integración de API pasó al repetirla. La primera corrida obtuvo HTTP 500 en el caso concurrente de sorteo e incorporación.
-- Queda la comprobación con teclado nativo en un dispositivo móvil desde una URL accesible.
+
+## Seguimiento posterior al merge
+
+- Comprobar en un teléfono real el teclado nativo, el botón de envío y el desplazamiento del historial desde la aplicación desplegada. La preview no permitió iniciar sesión durante la prueba, y se acordó hacer esta comprobación después del merge.
