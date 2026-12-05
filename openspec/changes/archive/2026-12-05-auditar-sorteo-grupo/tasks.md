@@ -15,3 +15,5 @@
 
 - [x] 3.1 Ejecutar lint y build del frontend, sintaxis, arranque, health y pruebas de integración de la API, además de la validación estricta de OpenSpec.
 - [ ] 3.2 Tras el despliegue en cada ambiente, comprobar la consulta legítima y el rechazo sin credencial, con un grupo de prueba autorizado y sin publicar el contenido del reporte.
+
+Staging verificado con un sorteo de prueba y la rotación de la credencial. Producción queda pendiente después del merge y despliegue del PR #12.
