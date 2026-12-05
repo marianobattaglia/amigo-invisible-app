@@ -77,23 +77,7 @@ Las rutas de grupos requieren `Authorization: Bearer <idToken>` de Firebase Auth
 
 ### Auditoría operativa del sorteo
 
-Configurá un token aleatorio distinto para cada ambiente. Generá 32 bytes en hexadecimal con `openssl rand -hex 32` y guardá el valor en el gestor de secretos de operaciones. Calculá el SHA-256 del texto hexadecimal y configurá únicamente el digest en `DRAW_AUDIT_TOKEN_SHA256` en el servidor de la API. Para rotarlo, generá un token nuevo, actualizá el digest y reiniciá el servicio. Un digest ausente o inválido deshabilita la consulta.
-
-Con el token del ambiente cargado en `DRAW_AUDIT_TOKEN`, usá la URL HTTPS de la API y el identificador de un grupo autorizado.
-
-```sh
-printf 'header = "Authorization: Bearer %s"\n' "$DRAW_AUDIT_TOKEN" |
-  curl --fail-with-body --silent --show-error --config - \
-    https://api.example.com/ops/groups/GRUPO_DE_PRUEBA/draw-audit
-```
-
-La API devuelve `401` ante credenciales operativas inválidas o una consulta deshabilitada. Una consulta autorizada devuelve `404` para grupos inexistentes o en eliminación. Las respuestas usan `Cache-Control: private, no-store`.
-
-El reporte incluye `isDrawDone`, `drawDate`, conteos de integrantes y asignaciones, estado de la evidencia y `exclusions`. Los pares registrados contienen nombres e IDs acotados al grupo. `[]` indica un sorteo directo y `null` indica que no hay exclusiones confirmadas disponibles. El reporte omite las asignaciones y los IDs internos. Tratá como sensibles los pares excluidos.
-
-`checks` reporta `coverage`, `uniqueness`, `validParticipants`, `noSelfAssignment`, `exclusions` y `confirmedResult`. Cada verificación devuelve `pass`, `fail`, `unknown` o `not_applicable`. `confirmedResult` compara el estado actual con la confirmación registrada. El endpoint no contabiliza intentos simultáneos ni rechazados. En sorteos históricos se verifica la estructura con el padrón disponible, y las exclusiones y confirmación original se informan como desconocidas.
-
-En el emulador, configurá el digest en la API y pasá el token correspondiente como `TEST_DRAW_AUDIT_TOKEN` al ejecutar `node test/emulator.integration.js` para incluir las pruebas de auditoría.
+Consultá la [guía de auditoría de sorteos](docs/auditoria-sorteo.md) para configurar credenciales, consultar desde la terminal e interpretar el reporte. El [índice de documentación](docs/README.md) reúne las guías de la API.
 
 ## Datos y acceso
 
