@@ -25,3 +25,7 @@ La aplicación SHALL adaptar la presentación o el desplazamiento para mantener 
 - **WHEN** una persona enfoca el mensaje en un chat editable y se abre el teclado
 - **THEN** el campo y la acción de enviar permanecen visibles y utilizables sobre el teclado, cuando el navegador expone el espacio visible necesario
 - **AND** el historial sigue siendo desplazable
+
+#### Scenario: Nombre de invitación en Safari para iOS
+- **WHEN** una persona toca el campo de nombre con el teclado nativo
+- **THEN** puede ver y editar el campo dentro de las posibilidades del navegador y alcanzar la acción de unirse

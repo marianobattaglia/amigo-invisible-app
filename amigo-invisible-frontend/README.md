@@ -42,7 +42,7 @@ Para probar el build local, ejecutá `npm run build` seguido de `npm run preview
 | --- | --- |
 | `/` | Bienvenida con Google o inicio con grupos, creación y unión por código o enlace. |
 | `/groups/new` | Formulario de nombre, organizador, presupuesto, fecha de intercambio y descripción. |
-| `/unirse/:code` | Vista previa con nombre del grupo e integrantes. La ruta conserva la invitación durante el login. |
+| `/unirse/:code` | Muestra el inicio de sesión si hace falta y conserva la URL. Con sesión, carga el grupo y sus integrantes y permite editar el nombre precargado antes de unirse. |
 | `/groups/:groupId` | Sala previa con enlace e integrantes, o grupo sorteado con cuenta regresiva, deseo editable y chats. |
 
 | `/groups/:groupId/draw` | Sorteo directo o configuración de exclusiones entre pares, disponible para el organizador. |
@@ -62,7 +62,7 @@ Los mensajes de chat también muestran esas direcciones como enlaces, incluso en
 
 ## Adaptación visual
 
-La referencia mobile de UXPilot usa cabeceras verde pino, superficies claras, pasteles para estados y tarjetas, y rojo como énfasis de sorteo. Esos elementos se adaptan en la SPA con una columna en teléfonos y dos paneles a partir de 768 px donde hay listas y acciones relacionadas. El login, los formularios, la invitación y el chat se centran con ancho limitado. El diálogo de deseo usa los controles de foco del navegador.
+La referencia mobile de UXPilot usa cabeceras verde pino, superficies claras, pasteles para estados y tarjetas, y rojo como énfasis de sorteo. Esos elementos se adaptan en la SPA con una columna en teléfonos y dos paneles a partir de 768 px donde hay listas y acciones relacionadas. El login, los formularios, la invitación y el chat se centran con ancho limitado. En la sala previa, el enlace de invitación y su acción de copia se muestran al organizador. En el grupo sorteado, cada tarjeta de deseos integra el acceso a su chat y su aviso de mensajes sin leer. Las conversaciones archivadas aparecen debajo cuando existen, antes del contador. El diálogo de deseo usa los controles de foco del navegador.
 
 | Vista mobile de referencia | Integración |
 | --- | --- |
@@ -78,7 +78,7 @@ La bienvenida con Google aplica la misma cabecera y paleta. El mínimo para sort
 
 ## Verificación y despliegue
 
-Ejecutá `npm run lint` y `npm run build` desde este directorio. Usá `npm run preview` para revisar localmente el contenido generado en `dist/`. Con Firebase y la API configurados, probá inicio de sesión, creación, unión por código y enlace, sorteo con y sin exclusiones, deseo y chats con dos cuentas de desarrollo.
+Ejecutá `npm run lint` y `npm run build` desde este directorio. Usá `npm run preview` para revisar localmente el contenido generado en `dist/`. Con Firebase y la API configurados, probá inicio de sesión, creación, unión por código y enlace, sorteo con y sin exclusiones, deseo y chats con dos cuentas de desarrollo. En Safari para iOS, abrí una invitación con sesión y comprobá que el teclado permite editar el nombre y alcanzar «Unirme al grupo».
 
 En Vercel, elegí `amigo-invisible-frontend` como Root Directory y configurá las variables del frontend antes del build, incluida la base efectiva de la API con su prefijo público si corresponde. `vercel.json` reescribe las rutas a `index.html`. Probá abrir directamente una ruta de invitación y una ruta de grupo y autorizá el dominio desplegado en Firebase Auth y como origen en la API.
 

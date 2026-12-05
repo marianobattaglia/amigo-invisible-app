@@ -39,7 +39,7 @@ export function Members({ names, current, owner }: { names: string[]; current?: 
   return <ul className="members">
     {names.map((name, index) => <li key={index}>
       <span className="avatar" aria-hidden="true">{Array.from(name.trim())[0]?.toUpperCase()}</span>
-      <span>{name}{index === owner && <small>Organiza el grupo</small>}</span>
+      <span>{name}{index === owner && <small>Organizador</small>}</span>
       {index === current && <span className="tag">Vos</span>}
     </li>)}
   </ul>;

@@ -3,7 +3,7 @@ import { useCallback, useRef, useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import type { User } from 'firebase/auth';
 import { ApiError } from '../api/client';
-import { drawGroup, getChats, getGroup, getWishes, saveWish, updateGroup, type GroupDetail, type Participant, type GroupCreateBody } from '../api/groups';
+import { drawGroup, getChats, getGroup, getWishes, saveWish, updateGroup, type Chat, type GroupDetail, type Participant, type GroupCreateBody } from '../api/groups';
 import { useNotifications } from '../notificationContext';
 import { budgetLabel, exchangeLabel, remainingDays, currentZone, today } from '../exchange';
 import { Back, Heading, Hero, LinkedText, Loading, Members, Notice } from './shared';
@@ -83,7 +83,8 @@ function EditGroup({ group, refresh }: { group: GroupDetail; refresh: () => void
 function WaitingGroup({ group, user, ended, refresh }: { group: GroupDetail; user: User; ended: boolean; refresh: () => void }) {
   const [message, setMessage] = useState('');
   const url = `${window.location.origin}/unirse/${group.id}`;
-  const canDraw = group.ownerId === (group.viewerId ?? user.uid) && !ended;
+  const isOrganizer = group.ownerId === (group.viewerId ?? user.uid);
+  const canDraw = isOrganizer && !ended;
   async function copy() {
     try {
       await navigator.clipboard.writeText(url);
@@ -93,19 +94,25 @@ function WaitingGroup({ group, user, ended, refresh }: { group: GroupDetail; use
     }
   }
   return <>
-    <Heading title={group.name}><GroupMetadata group={group} /></Heading>
-    {group.description && <p className="description">{group.description}</p>}
+    <Hero title={group.name}>
+      <GroupMetadata group={group} />
+      {group.description && <p className="group-description">{group.description}</p>}
+    </Hero>
     <div className="layout">
-      <section className="invite-panel panel stack" aria-labelledby="invite-title">
-        <h2 id="invite-title">Invitá a tus amigos</h2>
-        {ended ? <p>El intercambio ya finalizó.</p> : <>
-          <p>Compartí este enlace para que se unan al grupo.</p>
-          <label className="sr-only" htmlFor="invite-link">Enlace de invitación</label>
-          <input id="invite-link" readOnly value={url} onFocus={(event) => event.currentTarget.select()} />
-          <button className="button gold" onClick={() => void copy()}>Copiar link de invitación</button>
+      {ended ? <section className="panel"><p>El intercambio ya finalizó.</p></section>
+        : isOrganizer ? <section className="invite-panel panel stack" aria-labelledby="invite-title">
+          <h2 id="invite-title">Invitá a tus amigos</h2>
+          <div className="inline">
+            <label className="sr-only" htmlFor="invite-link">Enlace de invitación</label>
+            <input id="invite-link" readOnly value={url} onFocus={(event) => event.currentTarget.select()} />
+            <button type="button" className="button gold copy-invite" aria-label="Copiar enlace de invitación" onClick={() => void copy()}>Copiar</button>
+          </div>
           <p className="copy-status" role="status">{message}</p>
-        </>}
-      </section>
+        </section>
+        : <section className="panel stack">
+          <h2>El sorteo está pendiente</h2>
+          <p>Cuando el organizador lo haga, vas a ver a quién te toca regalarle.</p>
+        </section>}
       <section>
         <div className="list-heading"><h2>Integrantes <span className="tag">{group.participants.length}</span></h2><button className="button white" onClick={refresh}>Actualizar</button></div>
         <Members names={group.participants.map(({ name }) => name)}
@@ -123,7 +130,11 @@ function WaitingGroup({ group, user, ended, refresh }: { group: GroupDetail; use
 function GroupMetadata({ group }: { group: GroupDetail }) {
   const budget = budgetLabel(group);
   const count = group.participants.length;
-  return <p>{exchangeLabel(group)}{budget && ` · ${budget}`} · {count} {count === 1 ? 'integrante' : 'integrantes'}</p>;
+  return <p className="group-metadata">
+    <span>{exchangeLabel(group)} ·</span>{' '}
+    {budget && <><span>{budget} ·</span>{' '}</>}
+    <span>{count} {count === 1 ? 'integrante' : 'integrantes'}</span>
+  </p>;
 }
 
 function DrawView({ group, user }: { group: GroupDetail; user: User }) {
@@ -174,18 +185,20 @@ function DrawView({ group, user }: { group: GroupDetail; user: User }) {
     <Heading title="Hora del sorteo"><p>{group.participants.length} participantes en {group.name}.</p></Heading>
     <form className="layout" onSubmit={submit}>
       <div className="stack">
-        <fieldset className="panel stack">
-          <legend>Modalidad del sorteo</legend>
-          <label className={`option ${restricted ? '' : 'selected'}`}>
-            <input type="radio" name="mode" checked={!restricted} onChange={() => { setRestricted(false); setError(''); }} /> Sorteo directo
-          </label>
-          <label className={`option ${restricted ? 'selected' : ''}`}>
-            <input type="radio" name="mode" checked={restricted} onChange={() => { setRestricted(true); setError(''); }} /> Con exclusiones
-          </label>
-        </fieldset>
+        <div className="panel">
+          <fieldset className="stack draw-modes">
+            <legend>Modalidad del sorteo</legend>
+            <label className={`option ${restricted ? '' : 'selected'}`}>
+              <input type="radio" name="mode" checked={!restricted} onChange={() => { setRestricted(false); setError(''); }} /> Sorteo directo
+            </label>
+            <label className={`option ${restricted ? 'selected' : ''}`}>
+              <input type="radio" name="mode" checked={restricted} onChange={() => { setRestricted(true); setError(''); }} /> Con exclusiones
+            </label>
+          </fieldset>
+        </div>
         {restricted && <details className="panel">
           <summary>¿Cómo funcionan las exclusiones?</summary>
-          <p>Elegí dos personas que no deban regalarse entre sí. Cada exclusión funciona en ambos sentidos. Si el sorteo queda sin solución, podés quitar una exclusión y volver a intentar.</p>
+          <p>Elegí dos personas que no puedan sacarse entre sí. Si elegís a Ana y Juan, Ana no puede sacar a Juan y Juan no puede sacar a Ana.</p>
         </details>}
       </div>
       <section className="stack">
@@ -212,6 +225,14 @@ function DrawView({ group, user }: { group: GroupDetail; user: User }) {
   </>;
 }
 
+function IncognitoIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+      <path fill="currentColor" d="m18 19 5-13h8l2 4 2-4h7l5 13h9a2 2 0 0 1 0 4H8a2 2 0 0 1 0-4zm-1 8h30l-3 8h-9l-3-3-3 3h-9zm4 12 11 14 11-14 12 6 6 14H3l6-14zm8 3h6l-3 6z" />
+    </svg>
+  );
+}
+
 function DrawnGroup({ group, user, now }: { group: GroupDetail; user: User; now: Date }) {
   const { notices, failed, refresh } = useNotifications();
   const loadChats = useCallback((signal: AbortSignal) => getChats(group.id, signal), [group.id]);
@@ -227,7 +248,18 @@ function DrawnGroup({ group, user, now }: { group: GroupDetail; user: User; now:
   const dialog = useRef<HTMLDialogElement>(null);
   const days = remainingDays(group, now);
   const current = group.participants.find(({ uid }) => uid === (group.viewerId ?? user.uid));
+  const recipient = chats.data?.find(({ role }) => role === 'recipient');
+  const secret = chats.data?.find(({ role }) => role === 'secret');
+  const archives = chats.data?.filter(({ role }) => role === 'archive') ?? [];
   const ownText = own ?? wishes?.data?.own ?? '';
+
+  function chatAction(chat: Chat, label: string) {
+    const unread = notices.some((notice) => notice.groupId === group.id && notice.chatId === chat.id);
+    return <Link className="button gift-chat" to={`/groups/${group.id}/chats/${chat.id}`}>
+      <span>{label}</span>
+      {unread && <><span className="gift-chat-unread" aria-hidden="true" /><span className="sr-only">, mensaje sin leer</span></>}
+    </Link>;
+  }
 
   function openWish() {
     setDraft(ownText);
@@ -254,41 +286,64 @@ function DrawnGroup({ group, user, now }: { group: GroupDetail; user: User; now:
 
   return <>
     <Hero title={group.name}>
-      <p className="welcome-label">{current ? `¡Qué bueno que estés acá, ${current.name}!` : '¡Bienvenido al grupo!'}</p>
+      <p className="welcome-label">{current ? <>¡Qué bueno que estés acá, <strong>{current.name}</strong>!</> : '¡Bienvenido al grupo!'}</p>
       <GroupMetadata group={group} />
     </Hero>
-    <div className="layout">
-      <div className="stack">
-        <section className="panel countdown">
-          <h2>Entrega de regalos</h2>
-          {days !== null && days > 0 ? <><strong>{days}</strong><p>{days === 1 ? 'día restante' : 'días restantes'}</p></>
-            : <p className="countdown-state">{days === null ? 'Fecha de intercambio sin definir' : days === 0 ? '¡El intercambio es hoy!' : 'Finalizado'}</p>}
+    <div className="stack">
+      <div className="gift-cards">
+        <section className="panel stack gift-card recipient-wish">
+          <svg className="gift-ornament" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+            <path fill="currentColor" d="M7 33h21v24H13a6 6 0 0 1-6-6zm29 0h21v18a6 6 0 0 1-6 6H36zM4 23a4 4 0 0 1 4-4h20v10H4zm32-4h20a4 4 0 0 1 4 4v6H36z" />
+            <path fill="none" stroke="currentColor" strokeWidth="6" d="M32 20c-5 0-17 0-17-8a6 6 0 0 1 6-6c6 0 11 9 11 14Zm0 0c5 0 17 0 17-8a6 6 0 0 0-6-6c-6 0-11 9-11 14Z" />
+          </svg>
+          <h2 className="gift-label">Te tocó regalarle a</h2>
+          {!chats.data ? <Loading error={chats.error} retry={chats.retry} slow={chats.slow} />
+            : recipient ? <div className="gift-recipient">
+              <span className="avatar gift-avatar" aria-hidden="true">{Array.from(recipient.name)[0]?.toLocaleUpperCase('es-AR')}</span>
+              <p className="recipient-name" title={recipient.name}>{recipient.name}</p>
+            </div> : <p className="muted">No hay un destinatario disponible.</p>}
+          <div className="stack wish-content">
+            <h3><span className="wish-star" aria-hidden="true">★</span> Sus deseos</h3>
+            {wishes.data ? wishes.data.recipient
+              ? <LinkedText text={wishes.data.recipient} />
+              : <p className="muted">Tu destinatario todavía no eligió su deseo.</p>
+              : <Loading error={wishes.error} retry={wishes.retry} slow={wishes.slow} />}
+          </div>
+          {recipient && chatAction(recipient, `Chatear con ${recipient.name}`)}
         </section>
-        <section className="panel wish stack">
-          <h2>Mi regalo / deseo</h2>
-          {wishes?.data ? <>
-            <LinkedText text={ownText || 'Contale a tu amigo invisible qué te gustaría recibir.'} />
-            <button className="button" onClick={openWish}>{ownText ? 'Editar mi deseo' : 'Elegir mi regalo'}</button>
-          </> : <Loading error={wishes.error} retry={wishes.retry} slow={wishes.slow} />}
+        <section className="panel stack gift-card wish">
+          <IncognitoIcon className="gift-ornament" />
+          <p className="gift-label">Quiere conocer tus deseos</p>
+          <div className="gift-recipient">
+            <span className="avatar gift-avatar" aria-hidden="true"><IncognitoIcon /></span>
+            <h2>Tu Amigo Invisible</h2>
+          </div>
+          <div className="stack wish-content">
+            <h3><span aria-hidden="true">♥</span> Mis deseos</h3>
+            {wishes.data ? <>
+              <LinkedText text={ownText || 'Contale a tu Amigo Invisible qué te gustaría recibir.'} />
+              <button type="button" className="wish-edit" onClick={openWish}>
+                <span aria-hidden="true">✎</span> {ownText ? 'Editar mis deseos' : 'Agregar mis deseos'}
+              </button>
+            </> : <Loading error={wishes.error} retry={wishes.retry} slow={wishes.slow} />}
+          </div>
+          {secret && chatAction(secret, 'Chatear con mi Amigo Invisible')}
+          {chats.data && !secret && <p className="muted">No hay un chat con tu Amigo Invisible disponible.</p>}
         </section>
       </div>
-      <section className="stack">
-        <h2>Chats</h2>
-        {failed && <p role="status">No se pudieron actualizar los mensajes sin leer. <button type="button" onClick={refresh}>Reintentar</button></p>}
-        {chats?.data ? chats.data.map((chat) => <Link className="group-card" key={chat.id}
-          to={`/groups/${group.id}/chats/${chat.id}`}>
-          <span className="avatar" aria-hidden="true">{chat.role === 'secret' ? '🎁' : chat.name[0]?.toUpperCase()}</span>
-          <span><strong>{chat.name}</strong><small>{chat.role === 'secret' ? 'Quien te hace el regalo' : chat.role === 'recipient' ? 'A quien le hacés el regalo' : 'Conversación anterior'}</small>
-            {chat.role !== 'archive' && notices.some((notice) => notice.groupId === group.id && notice.chatId === chat.id) && <span className="chat-unread"><span aria-hidden="true">●</span> Mensaje sin leer</span>}
-          </span>
+      {failed && <p role="status">No se pudieron actualizar los mensajes sin leer. <button type="button" onClick={refresh}>Reintentar</button></p>}
+      {archives.length > 0 && <section className="stack">
+        <h2>Conversaciones anteriores</h2>
+        {archives.map((chat) => <Link className="group-card" key={chat.id} to={`/groups/${group.id}/chats/${chat.id}`}>
+          <span className="avatar" aria-hidden="true">↶</span>
+          <strong>{chat.name}</strong>
           <span aria-hidden="true">›</span>
-        </Link>) : <Loading error={chats.error} retry={chats.retry} slow={chats.slow} />}
-        {wishes?.data && <section className="panel stack recipient-wish">
-          <h3>Deseo de tu destinatario</h3>
-          {wishes.data.recipient
-            ? <LinkedText text={wishes.data.recipient} />
-            : <p className="muted">Tu destinatario todavía no eligió su deseo.</p>}
-        </section>}
+        </Link>)}
+      </section>}
+      <section className="panel countdown">
+        <h2>Entrega de regalos</h2>
+        {days !== null && days > 0 ? <><strong>{days}</strong><p>{days === 1 ? 'día restante' : 'días restantes'}</p></>
+          : <p className="countdown-state">{days === null ? 'Fecha de intercambio sin definir' : days === 0 ? '¡El intercambio es hoy!' : 'Finalizado'}</p>}
       </section>
     </div>
     <dialog ref={dialog} onCancel={(event) => { if (pending) event.preventDefault(); }} aria-labelledby="wish-title">
@@ -296,7 +351,7 @@ function DrawnGroup({ group, user, now }: { group: GroupDetail; user: User; now:
         <h2 id="wish-title">Mi regalo / deseo</h2>
         <label htmlFor="wish-text">¿Qué te gustaría recibir?</label>
         <textarea id="wish-text" rows={5} value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={4000} autoFocus />
-        <p className="muted">Tu amigo invisible puede leerlo. Dejá el texto vacío para borrar tu deseo.</p>
+        <p className="muted">Solamente tu amigo invisible podrá leerlo.</p>
         <Notice error={error} />
         <div className="inline dialog-actions">
           <button type="button" className="button white" disabled={pending} onClick={() => dialog.current?.close()}>Cancelar</button>
