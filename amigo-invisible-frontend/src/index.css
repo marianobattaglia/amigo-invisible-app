@@ -94,7 +94,7 @@ main.shell { padding-block: 1rem 3rem; }
 .invite-panel { color: var(--cream); background: var(--pine); border-color: var(--pine); align-self: start; }
 .invite-panel h2 { color: inherit; }
 .invite-panel .copy-invite { flex: none; padding-inline: .75rem; font-size: .875rem; }
-.invitation-view:focus-within { padding-bottom: var(--obscured-bottom, 0px); }
+main.shell:has([data-reveal-on-keyboard]:focus) { padding-bottom: calc(3rem + var(--obscured-bottom, 0px)); }
 .copy-status:empty { display: none; }
 .button {
   min-height: 44px;
@@ -126,6 +126,10 @@ input:not([type=radio], [type=checkbox]), select, textarea {
   color: #23352c;
   padding: .55rem .7rem;
 }
+/* Keep the native date control's intrinsic size from widening its form on iOS. */
+.stack:has(> input[type=date]) { grid-template-columns: minmax(0, 1fr); }
+input[type=date] { display: block; max-inline-size: 100%; }
+input[type=date]::-webkit-date-and-time-value { min-inline-size: 0; text-align: start; }
 textarea { resize: vertical; }
 input[aria-invalid=true], textarea[aria-invalid=true] { border-color: var(--berry); }
 .error, .field-error { color: #8c2e28; }

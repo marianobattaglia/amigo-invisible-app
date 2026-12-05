@@ -32,28 +32,35 @@ export default function App() {
     const viewport = window.visualViewport;
     if (!viewport) return;
     let focusTimer: number;
+    let viewportFrame = 0;
     const revealFocusedField = () => {
       const field = document.activeElement;
       if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) || field.closest('.chat-screen')) return;
-      if (field.id === 'invite-name') {
+      if (field.hasAttribute('data-reveal-on-keyboard')) {
         const visibleBottom = viewport.offsetTop + viewport.height - 12;
-        const formBottom = field.closest('form')?.getBoundingClientRect().bottom ?? visibleBottom;
+        const action = field.form?.querySelector('button[type="submit"], button:not([type])');
+        const actionBottom = action?.getBoundingClientRect().bottom ?? visibleBottom;
         const fieldBounds = field.getBoundingClientRect();
         const headerHeight = document.querySelector('.topbar')?.getBoundingClientRect().height ?? 0;
         const availableAbove = fieldBounds.top - viewport.offsetTop - headerHeight - 8;
-        const shift = Math.max(fieldBounds.bottom - visibleBottom, Math.min(formBottom - visibleBottom, availableAbove));
+        const shift = Math.max(fieldBounds.bottom - visibleBottom, Math.min(actionBottom - visibleBottom, availableAbove));
         if (shift > 1) window.scrollBy(0, shift);
         return;
       }
       field.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     };
     const update = () => {
-      document.documentElement.style.setProperty('--visible-height', `${viewport.height}px`);
-      document.documentElement.style.setProperty('--visible-top', `${viewport.offsetTop}px`);
-      const obscuredBottom = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
-      document.documentElement.style.setProperty('--obscured-bottom', `${obscuredBottom}px`);
-      window.clearTimeout(focusTimer);
-      focusTimer = window.setTimeout(revealFocusedField, 100);
+      if (viewportFrame) return;
+      viewportFrame = window.requestAnimationFrame(() => {
+        viewportFrame = 0;
+        const { height, offsetTop } = viewport;
+        const { style } = document.documentElement;
+        style.setProperty('--visible-height', `${height}px`);
+        style.setProperty('--visible-top', `${offsetTop}px`);
+        style.setProperty('--obscured-bottom', `${Math.max(0, window.innerHeight - height - offsetTop)}px`);
+        window.clearTimeout(focusTimer);
+        focusTimer = window.setTimeout(revealFocusedField, 100);
+      });
     };
     const focus = () => {
       window.clearTimeout(focusTimer);
@@ -64,6 +71,7 @@ export default function App() {
     viewport.addEventListener('resize', update);
     viewport.addEventListener('scroll', update);
     return () => {
+      window.cancelAnimationFrame(viewportFrame);
       window.clearTimeout(focusTimer);
       document.removeEventListener('focusin', focus);
       viewport.removeEventListener('resize', update);
