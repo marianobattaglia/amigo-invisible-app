@@ -78,7 +78,7 @@ export function Home({ user }: { user: User }) {
         <form className="panel stack" onSubmit={join}>
           <label htmlFor="invite-code">Unirme con código o enlace</label>
           <div className="inline join-line">
-            <input id="invite-code" value={code} onChange={(event) => { setCode(event.target.value); setError(''); }} placeholder="Código o enlace" required />
+            <input id="invite-code" data-reveal-on-keyboard="" value={code} onChange={(event) => { setCode(event.target.value); setError(''); }} placeholder="Código o enlace" required />
             <button className="button red">Unirme</button>
           </div>
           <Notice error={error} />
@@ -190,7 +190,7 @@ export function InvitationView({ user }: { user: User }) {
     }
   }
 
-  return <div className="narrow invitation-view">
+  return <div className="narrow">
     <Back to="/" />
     {!preview?.data ? <Loading error={preview.error} retry={preview.retry} slow={preview.slow} /> : <>
       <Hero title={preview.data.name} icon="🎁"><p>Te invitaron a un amigo invisible.</p></Hero>
@@ -199,7 +199,7 @@ export function InvitationView({ user }: { user: User }) {
         : preview.data.closed ? <p className="panel">{preview.data.closed}</p>
         : <form className="panel stack" onSubmit={submit}>
           <label htmlFor="invite-name">Tu nombre <small>(opcional)</small></label>
-          <input id="invite-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Nombre visible" autoComplete="name" maxLength={100} />
+          <input id="invite-name" data-reveal-on-keyboard="" value={name} onChange={(event) => setName(event.target.value)} placeholder="Nombre visible" autoComplete="name" maxLength={100} />
           <button className="button" aria-live="polite" disabled={pending}>{slow ? 'Cargando… Esto puede tardar un poco.' : pending ? 'Uniéndote…' : 'Unirme al grupo'}</button>
         </form>}
       <Notice error={error} />

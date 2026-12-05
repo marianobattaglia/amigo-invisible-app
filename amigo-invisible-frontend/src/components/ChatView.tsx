@@ -201,9 +201,9 @@ function Thread({ groupId, chat }: { groupId: string; chat: Chat }) {
       </ol>
       {messages && error && <div className="chat-status"><Notice error={error} /></div>}
       {sendError && <div className="chat-status"><Notice error={sendError} /></div>}
-      {chat.role !== 'archive' && <form className="chat-form" onSubmit={submit}>
+      {chat.role !== 'archive' && <form className="chat-form" autoComplete="off" onSubmit={submit}>
         <label className="sr-only" htmlFor="message">Mensaje</label>
-        <textarea ref={field} id="message" readOnly={sending} rows={1}
+        <textarea ref={field} id="message" name="message" autoComplete="off" inputMode="text" readOnly={sending} rows={1}
           placeholder={chat.role === 'recipient' ? `Escribí a ${chat.name}…` : 'Escribí a tu Amigo Invisible…'}
           value={text} maxLength={4000} onChange={(event) => setText(event.target.value)} />
         <button className="button chat-send" type="submit" aria-label="Enviar mensaje" disabled={sending || !text.trim()}>
