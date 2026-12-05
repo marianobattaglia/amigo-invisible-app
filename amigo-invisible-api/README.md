@@ -40,6 +40,7 @@ En el `.env` de la API configurá `GCLOUD_PROJECT=demo-amigo-invisible`, `FIREBA
 node --check src/index.js
 node --check src/firebase.js
 node --check src/exchange.js
+node --check src/draw-audit.js
 node --test test/exchange.test.js
 node --check api/index.js
 curl -fsS http://localhost:4000/health
@@ -54,6 +55,7 @@ Las rutas de grupos requieren `Authorization: Bearer <idToken>` de Firebase Auth
 | Método y ruta | Entrada y respuesta |
 | --- | --- |
 | `GET /`, `GET /health` | Diagnóstico público. |
+| `GET /ops/groups/:groupId/draw-audit` | Auditoría operativa de solo lectura. Requiere la credencial operativa del entorno. |
 | `GET /groups` | Grupos del usuario autenticado. |
 | `POST /groups` | `name`, `ownerName`, `budget` positivo, `budgetType` (`maximum` o `approximate`), `exchangeDate` (YYYY-MM-DD), `timeZone` IANA y `description` opcional. Devuelve 201 con `id`. |
 | `GET /groups/:groupId` | Resumen, integrantes, organizador y estado de sorteo para miembros. |
@@ -73,11 +75,31 @@ Las rutas de grupos requieren `Authorization: Bearer <idToken>` de Firebase Auth
 | `DELETE /groups/:groupId` | Organizador. Borra grupo y subcolecciones. |
 | `DELETE /groups/:groupId/participants/:participantId` | Organizador. Quita otro participante antes del sorteo. |
 
+### Auditoría operativa del sorteo
+
+Configurá un token aleatorio distinto para cada ambiente. Generá 32 bytes en hexadecimal con `openssl rand -hex 32` y guardá el valor en el gestor de secretos de operaciones. Calculá el SHA-256 del texto hexadecimal y configurá únicamente el digest en `DRAW_AUDIT_TOKEN_SHA256` en el servidor de la API. Para rotarlo, generá un token nuevo, actualizá el digest y reiniciá el servicio. Un digest ausente o inválido deshabilita la consulta.
+
+Con el token del ambiente cargado en `DRAW_AUDIT_TOKEN`, usá la URL HTTPS de la API y el identificador de un grupo autorizado.
+
+```sh
+printf 'header = "Authorization: Bearer %s"\n' "$DRAW_AUDIT_TOKEN" |
+  curl --fail-with-body --silent --show-error --config - \
+    https://api.example.com/ops/groups/GRUPO_DE_PRUEBA/draw-audit
+```
+
+La API devuelve `401` ante credenciales operativas inválidas o una consulta deshabilitada. Una consulta autorizada devuelve `404` para grupos inexistentes o en eliminación. Las respuestas usan `Cache-Control: private, no-store`.
+
+El reporte incluye `isDrawDone`, `drawDate`, conteos de integrantes y asignaciones, estado de la evidencia y `exclusions`. Los pares registrados contienen nombres e IDs acotados al grupo. `[]` indica un sorteo directo y `null` indica que no hay exclusiones confirmadas disponibles. El reporte omite las asignaciones y los IDs internos. Tratá como sensibles los pares excluidos.
+
+`checks` reporta `coverage`, `uniqueness`, `validParticipants`, `noSelfAssignment`, `exclusions` y `confirmedResult`. Cada verificación devuelve `pass`, `fail`, `unknown` o `not_applicable`. `confirmedResult` compara el estado actual con la confirmación registrada. El endpoint no contabiliza intentos simultáneos ni rechazados. En sorteos históricos se verifica la estructura con el padrón disponible, y las exclusiones y confirmación original se informan como desconocidas.
+
+En el emulador, configurá el digest en la API y pasá el token correspondiente como `TEST_DRAW_AUDIT_TOKEN` al ejecutar `node test/emulator.integration.js` para incluir las pruebas de auditoría.
+
 ## Datos y acceso
 
 Firebase Admin opera con credenciales del servidor. Las reglas del monorepo impiden acceso directo desde el SDK cliente. La API comprueba pertenencia, rol de organizador, asignaciones y acceso a cada conversación. Los contratos de grupos y chats anteriores que aceptaban UIDs para seleccionar identidad requieren actualizar el cliente junto con la API.
 
-`groups/{groupId}` guarda presupuesto y modalidad, `exchangeDate`, `timeZone`, descripción, organizador y estado. Los códigos existentes siguen siendo el ID del documento. `drawDate` representa el sorteo. Los grupos históricos que carecen de `exchangeDate` quedan sin fecha de entrega. La incorporación y el sorteo usan transacciones sobre el grupo y su padrón.
+`groups/{groupId}` guarda presupuesto y modalidad, `exchangeDate`, `timeZone`, descripción, organizador y estado. Los códigos existentes siguen siendo el ID del documento. `drawDate` representa el sorteo. Los grupos históricos que carecen de `exchangeDate` quedan sin fecha de entrega. La incorporación y el sorteo usan transacciones sobre el grupo y su padrón. Los sorteos nuevos crean `groups/{groupId}/drawAudit/confirmed` al confirmar las asignaciones. El documento contiene versión, fecha, padrón, exclusiones y huella del resultado. Se conserva durante la vida del grupo y se elimina con sus subcolecciones.
 
 Cada envío registra un aviso por chat bajo el participante receptor en la misma transacción. El aviso proyecta el rol y un identificador opaco. La campana se activa para mensajes enviados con esta versión.
 

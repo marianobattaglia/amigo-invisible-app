@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { db, adminAuth } from './firebase.js';
 import { performance } from 'node:perf_hooks';
 import { calendarDays, matchParticipants } from './exchange.js';
+import { auditAuthorized, createDrawEvidence, drawAuditReport, drawEvidenceRef } from './draw-audit.js';
 
 const app = express();
 const clientOrigins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173')
@@ -105,6 +106,24 @@ app.get('/invitations/:code', route(async (req, res) => {
     alreadyMember: Boolean(req.user && roster.docs.some((doc) => doc.id === req.user.uid)),
     closed: drawn(data) ? 'El grupo ya fue sorteado.' : expired(data) ? 'El intercambio ya finalizó.' : null,
   });
+}));
+
+app.get('/ops/groups/:groupId/draw-audit', route(async (req, res) => {
+  if (!auditAuthorized(req.get('Authorization'), process.env.DRAW_AUDIT_TOKEN_SHA256)) {
+    throw new HttpError(401, 'Acceso operativo no autorizado.');
+  }
+  const group = groupRef(req.params.groupId);
+  const report = await db.runTransaction(async (tx) => {
+    const data = await readGroup(group, tx);
+    const roster = await tx.get(group.collection('participants'));
+    const results = await tx.get(assignments(group));
+    const confirmed = await tx.get(drawEvidenceRef(group));
+    return drawAuditReport(group.id, data, drawn(data),
+      new Map(roster.docs.map((doc) => [doc.id, participant(doc).name])),
+      results.docs.map((doc) => ({ ...doc.data(), id: doc.id })),
+      confirmed.data());
+  }, { readOnly: true });
+  res.json(report);
 }));
 
 app.use(route(async (req, res, next) => {
@@ -290,12 +309,15 @@ app.post('/groups/:groupId/draw', route(async (req, res) => {
       references.get(pair[0]) === references.get(pair[1]))) {
       throw new HttpError(400, 'Revisá los participantes de las exclusiones.');
     }
-    const matches = matchParticipants(ids, exclusions.map((pair) => pair.map((id) => references.get(id))));
+    const resolvedExclusions = exclusions.map((pair) => pair.map((id) => references.get(id)));
+    const matches = matchParticipants(ids, resolvedExclusions);
     if (!matches) throw new HttpError(422, 'No hay un sorteo posible. Quitá alguna exclusión e intentá de nuevo.');
     for (const [giverId, receiverId] of matches) {
       tx.create(assignments(group).doc(giverId), { giverId, receiverId, chatId: randomUUID(), createdAt: new Date() });
     }
-    tx.update(group, { status: 'active', drawDate: new Date() });
+    const drawDate = new Date();
+    tx.create(drawEvidenceRef(group), createDrawEvidence(ids, resolvedExclusions, matches, drawDate));
+    tx.update(group, { status: 'active', drawDate });
     return { ok: true, count: matches.size };
   }, (tx) => organizer(group, req.user.uid, tx, 'Solo quien organiza puede realizar el sorteo.'));
   res.json(result);

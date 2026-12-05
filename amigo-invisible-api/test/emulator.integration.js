@@ -80,6 +80,7 @@ assert.equal((await api(group, owner)).data.participants.length, 2);
 assert.equal((await api(group + '/draw', guest, 'POST', {})).status, 403);
 assert.equal((await api(group + '/draw', owner, 'POST', { exclusions: [[owner.localId, guest.localId]] })).status, 422);
 assert.equal((await api(group, owner)).data.isDrawDone, false);
+assert.equal((await db.collection('groups').doc(id).collection('drawAudit').get()).size, 0);
 const projected = (await api(group + '?view=private', owner)).data;
 assert.equal(projected.viewerId, projected.ownerId);
 assert.ok(!JSON.stringify(projected).includes(guest.localId));
@@ -122,6 +123,9 @@ assert.deepEqual((await api(group + '/assignments', guest)).data, { receiver: { 
 const base = `http://${firestoreHost}/v1/projects/${project}/databases/(default)/documents`;
 const direct = await fetch(`${base}/groups/${id}/assignments/${owner.localId}`, { headers: { Authorization: `Bearer ${guest.idToken}` } });
 assert.equal(direct.status, 403);
+
+const evidenceOf = (ref) => ref.collection('drawAudit').doc('confirmed');
+assert.deepEqual((await evidenceOf(db.collection('groups').doc(id)).get()).get('exclusions'), []);
 
 const legacy = db.collection('groups').doc(`ABC123-${testRun}`);
 await legacy.set({ name: 'Histórico', budget: 42, drawDate: new Date('2020-12-24'), ownerId: owner.localId, status: 'active' });
@@ -173,7 +177,101 @@ assert.equal((await api(group, owner)).data.isDrawDone, true);
 assert.equal((await api(`/invitations/${id}`)).data.closed, 'El grupo ya fue sorteado.');
 assert.equal((await api(group + '/participants', outsider, 'POST', {})).status, 409);
 assert.equal((await api(receiverThread, guest)).data[0].text, 'Hola');
-await legacy.update({ status: 'deleting' });
+assert.equal((await evidenceOf(legacyPending).get()).get('roster').length, racing[1].data.count);
+
+const auditToken = process.env.TEST_DRAW_AUDIT_TOKEN;
+if (auditToken) {
+  assert.match(auditToken, /^[a-f0-9]{64}$/);
+  const audit = (groupId, token) => api(`/ops/groups/${groupId}/draw-audit`, token && { idToken: token });
+  const report = async (groupId) => {
+    const response = await audit(groupId, auditToken);
+    assert.equal(response.status, 200);
+    assert.match(response.cache, /no-store/);
+    return response.data;
+  };
+  const missing = `AUDIT-MISSING-${testRun}`;
+  for (const token of [undefined, owner.idToken, 'f'.repeat(64)]) {
+    const denied = await audit(id, token);
+    assert.equal(denied.status, 401);
+    assert.match(denied.cache, /no-store/);
+    assert.deepEqual(denied, await audit(missing, token));
+  }
+  assert.equal((await audit(missing, auditToken)).status, 404);
+  const historical = await report(legacy.id);
+  assert.equal(historical.isDrawDone, true);
+  assert.equal(historical.exclusions, null);
+  assert.deepEqual(historical.checks, {
+    coverage: 'pass', uniqueness: 'pass', validParticipants: 'pass', noSelfAssignment: 'pass',
+    exclusions: 'unknown', confirmedResult: 'unknown',
+  });
+  assert.equal((await report(expired.id)).isDrawDone, false);
+  await expired.update({ exchangeDate: '2020-01-01' });
+  assert.equal((await report(expired.id)).checks.confirmedResult, 'not_applicable');
+
+  const audited = db.collection('groups').doc(`AUDIT-${testRun}`);
+  await audited.set({ ...input, status: 'created', ownerId: owner.localId });
+  const fourth = await account('Nico');
+  const people = [owner, guest, outsider, fourth];
+  for (const person of people) {
+    await audited.collection('participants').doc(person.localId).set({ name: person.name });
+  }
+  const drawPath = `/groups/${audited.id}/draw`;
+  const rosterView = (await api(`/groups/${audited.id}?view=private`, owner)).data;
+  const rosterIdOf = (person) => rosterView.participants.find(({ name }) => name === person.name).uid;
+  const inputs = [[owner, guest], [outsider, fourth]];
+  const concurrent = await Promise.all(inputs.map((pair) =>
+    api(drawPath, owner, 'POST', { exclusions: [pair.map(rosterIdOf)] }, crypto.randomUUID())));
+  assert.deepEqual(concurrent.map(({ status }) => status).sort(), [200, 409]);
+  const winningPair = inputs[concurrent.findIndex(({ status }) => status === 200)];
+  assert.equal((await audited.collection('drawAudit').get()).size, 1);
+  await audited.update({ exchangeDate: '2020-01-01' });
+  const confirmed = await report(audited.id);
+  assert.equal(confirmed.isDrawDone, true);
+  assert.equal(confirmed.evidence, 'recorded');
+  assert.equal(confirmed.assignmentCount, 4);
+  assert.deepEqual(Object.values(confirmed.checks), Array(6).fill('pass'));
+  assert.deepEqual(confirmed.exclusions[0].map(({ name }) => name).sort(), winningPair.map(({ name }) => name).sort());
+  for (const person of people) assert.ok(!JSON.stringify(confirmed).includes(person.localId));
+  for (const field of ['giverId', 'receiverId', 'assignmentDigest', 'chatId']) assert.ok(!(field in confirmed));
+  const [first, second] = winningPair;
+  const assignment = audited.collection('assignments').doc(first.localId);
+  const original = (await assignment.get()).data();
+  for (const [receiverId, failing] of [
+    [second.localId, ['coverage', 'uniqueness', 'exclusions', 'confirmedResult']],
+    [first.localId, ['noSelfAssignment', 'confirmedResult']],
+    ['unregistered', ['validParticipants', 'confirmedResult']],
+  ]) {
+    assert.notEqual(original.receiverId, receiverId);
+    await assignment.update({ receiverId });
+    const broken = await report(audited.id);
+    for (const check of failing) assert.equal(broken.checks[check], 'fail', check);
+  }
+  await assignment.set(original);
+  await evidenceOf(audited).update({ version: 99 });
+  assert.equal((await report(audited.id)).evidence, 'invalid');
+  assert.equal((await report(audited.id)).checks.confirmedResult, 'fail');
+  assert.equal((await api(`/groups/${audited.id}`, owner, 'DELETE')).status, 200);
+  assert.equal((await evidenceOf(audited).get()).exists, false);
+
+  const rollback = db.collection('groups').doc(`ROLLBACK-${testRun}`);
+  await rollback.set({ ...input, status: 'created', ownerId: owner.localId });
+  for (const person of [owner, guest]) {
+    await rollback.collection('participants').doc(person.localId).set({ name: person.name });
+  }
+  await rollback.collection('assignments').doc(owner.localId).set({ giverId: owner.localId, receiverId: guest.localId });
+  const rollbackResult = await api(`/groups/${rollback.id}/draw`, owner, 'POST', {});
+  assert.equal(rollbackResult.status, 500);
+  assert.equal((await rollback.get()).get('status'), 'created');
+  assert.equal((await rollback.collection('assignments').get()).size, 1);
+  assert.equal((await evidenceOf(rollback).get()).exists, false);
+  assert.equal((await report(rollback.id)).checks.confirmedResult, 'fail');
+
+  await legacy.update({ status: 'deleting' });
+  assert.equal((await audit(legacy.id, auditToken)).status, 404);
+  console.log('Passed draw audit, concurrent exclusions, atomic rollback and evidence deletion.');
+} else {
+  await legacy.update({ status: 'deleting' });
+}
 assert.equal((await api('/groups/' + legacy.id, guest, 'DELETE')).status, 404);
 assert.equal((await api('/groups/' + legacy.id, owner, 'DELETE')).status, 200);
 assert.equal((await legacy.get()).exists, false);
