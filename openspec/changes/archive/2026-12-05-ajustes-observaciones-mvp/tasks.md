@@ -31,7 +31,7 @@
 
 ## 6. Verificación y documentación
 
-- [ ] 6.1 Confirmar el impacto en README integrado, frontend y API. Actualizar las guías afectadas y registrar comandos, resultados y comprobaciones manuales en el PR.
+- [x] 6.1 Confirmar el impacto en README integrado, frontend y API. Actualizar las guías afectadas y registrar comandos, resultados y comprobaciones manuales en el PR.
 - [x] 6.2 Ejecutar lint y build del frontend, comprobaciones de sintaxis y arranque de la API y el recorrido integrado con Firebase de desarrollo. Validar OpenSpec en modo estricto.
 
 ## Verificación de esta implementación
@@ -39,7 +39,7 @@
 - Pasaron `npm run lint`, `npm run build`, los cuatro controles `node --check` de la API, `GET /health`, `test/emulator.integration.js` con Auth y Firestore en localhost y `openspec validate ajustes-observaciones-mvp --strict`.
 - En Chrome con perfil nuevo, abrir la URL de invitación mostró «Continuar con Google», conservó la ruta y no solicitó el endpoint de invitación.
 - Con dos cuentas de Firebase Auth Emulator se comprobó en Chrome la precarga y edición parcial del nombre, la incorporación, el enlace visible solo al organizador, la leyenda y la explicación de exclusiones, y las tarjetas y el diálogo del grupo sorteado. A 390 px el chat conservó el compositor, los radios inferiores, el subtítulo y el historial enfocable sin barra visible.
-- La guía integrada y la del frontend describen el nuevo flujo. El contrato HTTP de la API sigue documentado en su guía y el cambio no requiere despliegue coordinado. Queda asentar estas comprobaciones en el PR cuando se abra.
+- La guía integrada y la del frontend describen el nuevo flujo. El contrato HTTP de la API sigue documentado en su guía y el cambio no requiere despliegue coordinado. Las comprobaciones quedaron registradas en el PR #9.
 - En una segunda prueba de Chrome con Firebase Auth Emulator pasaron el envío del nombre sin editar, la cuenta sin nombre, la apertura por un integrante ya inscrito y el copiado de la URL. Un chat con 22 mensajes abrió al final, se desplazó con rueda y teclado y conservó la posición al recibir otro mensaje.
 - En Chrome con Firebase Auth Emulator, se abrieron y cerraron dos veces los popups de Google desde la invitación. En ambos intentos se rehabilitó el botón de acceso y se conservó la URL. El acceso autenticado se comprobó con cuentas del emulador.
 - Con datos de prueba en Firestore, la sala previa finalizada mostró el cierre y ocultó invitación y sorteo. A 390 px, el chat archivado abrió en el último de 18 mensajes, ocultó el compositor y se desplazó con un gesto táctil simulado.
