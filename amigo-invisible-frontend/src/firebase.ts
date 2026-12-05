@@ -37,7 +37,7 @@ try {
     if (emulator && loopback.includes(window.location.hostname) && cfg.projectId.startsWith('demo-')) {
       const endpoint = new URL(emulator);
       if (endpoint.protocol === 'http:' && loopback.includes(endpoint.hostname)) {
-        connectAuthEmulator(auth, endpoint.origin);
+        connectAuthEmulator(auth, endpoint.origin, { disableWarnings: true });
       }
     }
     googleProvider = new GoogleAuthProvider();
