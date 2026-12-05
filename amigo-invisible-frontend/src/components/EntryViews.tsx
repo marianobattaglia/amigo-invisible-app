@@ -67,7 +67,7 @@ export function Home({ user }: { user: User }) {
                 <span className="avatar" aria-hidden="true">{expired ? '❄' : '🎁'}</span>
                 <span><strong>{group.name}</strong><small>{exchangeLabel(group)}</small></span>
                 <span className={`tag ${!expired && !group.isDrawDone ? 'warm' : ''}`}>
-                  {expired ? 'Vencido' : group.isDrawDone ? 'Sorteado' : 'Pendiente'}
+                  {expired ? 'Finalizado' : group.isDrawDone ? 'En curso' : 'Pendiente'}
                 </span>
               </Link>
             </li>;
@@ -162,11 +162,11 @@ export function CreateGroup({ user }: { user: User }) {
   </div>;
 }
 
-export function InvitationView({ user, login }: { user: User | null; login: Login }) {
+export function InvitationView({ user }: { user: User }) {
   const { code = '' } = useParams();
   const load = useCallback((signal: AbortSignal) => getInvitation(code, signal), [code]);
-  const preview = useResource(`${code}:${user?.uid ?? ''}`, load);
-  const [name, setName] = useState('');
+  const preview = useResource(`${code}:${user.uid}`, load);
+  const [name, setName] = useState(() => user.displayName?.trim().slice(0, 100) ?? '');
   const [pending, setPending] = useState(false);
   const slow = useSlowOperation(pending);
   const startOperation = useOperationSignal();
@@ -180,8 +180,6 @@ export function InvitationView({ user, login }: { user: User | null; login: Logi
     const signal = startOperation();
     setPending(true);
     try {
-      if (!user && !(await login.run())) return;
-      signal.throwIfAborted();
       await joinGroup(code, name, signal);
       navigate(`/groups/${code}`, { replace: true });
     } catch (exception) {
@@ -192,19 +190,19 @@ export function InvitationView({ user, login }: { user: User | null; login: Logi
     }
   }
 
-  return <div className="narrow">
+  return <div className="narrow invitation-view">
     <Back to="/" />
     {!preview?.data ? <Loading error={preview.error} retry={preview.retry} slow={preview.slow} /> : <>
       <Hero title={preview.data.name} icon="🎁"><p>Te invitaron a un amigo invisible.</p></Hero>
       <section className="section"><h2>Ya están dentro <span className="tag">{preview.data.names.length}</span></h2><Members names={preview.data.names} /></section>
       {preview.data.alreadyMember ? <Link className="button full" to={`/groups/${code}`}>Abrir grupo</Link>
-        : preview.data.closed ? <p className="panel">{preview.data.closed}{!user && <> <button className="back" disabled={login.busy} onClick={() => void login.run()}>Iniciar sesión</button></>}</p>
+        : preview.data.closed ? <p className="panel">{preview.data.closed}</p>
         : <form className="panel stack" onSubmit={submit}>
           <label htmlFor="invite-name">Tu nombre <small>(opcional)</small></label>
-          <input id="invite-name" value={name} onChange={(event) => setName(event.target.value)} placeholder={user?.displayName ?? 'Nombre visible'} maxLength={100} />
-          <button className="button" aria-live="polite" disabled={pending || login.busy}>{slow ? 'Cargando… Esto puede tardar un poco.' : pending ? 'Uniéndote…' : 'Unirme al grupo'}</button>
+          <input id="invite-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Nombre visible" autoComplete="name" maxLength={100} />
+          <button className="button" aria-live="polite" disabled={pending}>{slow ? 'Cargando… Esto puede tardar un poco.' : pending ? 'Uniéndote…' : 'Unirme al grupo'}</button>
         </form>}
-      <Notice error={error || login.error} />
+      <Notice error={error} />
     </>}
   </div>;
 }

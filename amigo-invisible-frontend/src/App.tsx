@@ -35,11 +35,23 @@ export default function App() {
     const revealFocusedField = () => {
       const field = document.activeElement;
       if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) || field.closest('.chat-screen')) return;
+      if (field.id === 'invite-name') {
+        const visibleBottom = viewport.offsetTop + viewport.height - 12;
+        const formBottom = field.closest('form')?.getBoundingClientRect().bottom ?? visibleBottom;
+        const fieldBounds = field.getBoundingClientRect();
+        const headerHeight = document.querySelector('.topbar')?.getBoundingClientRect().height ?? 0;
+        const availableAbove = fieldBounds.top - viewport.offsetTop - headerHeight - 8;
+        const shift = Math.max(fieldBounds.bottom - visibleBottom, Math.min(formBottom - visibleBottom, availableAbove));
+        if (shift > 1) window.scrollBy(0, shift);
+        return;
+      }
       field.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     };
     const update = () => {
       document.documentElement.style.setProperty('--visible-height', `${viewport.height}px`);
       document.documentElement.style.setProperty('--visible-top', `${viewport.offsetTop}px`);
+      const obscuredBottom = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+      document.documentElement.style.setProperty('--obscured-bottom', `${obscuredBottom}px`);
       window.clearTimeout(focusTimer);
       focusTimer = window.setTimeout(revealFocusedField, 100);
     };
@@ -58,6 +70,7 @@ export default function App() {
       viewport.removeEventListener('scroll', update);
       document.documentElement.style.removeProperty('--visible-height');
       document.documentElement.style.removeProperty('--visible-top');
+      document.documentElement.style.removeProperty('--obscured-bottom');
     };
   }, []);
 
@@ -93,7 +106,7 @@ export default function App() {
       {user && <Notice error={error} />}
       {loading ? <Loading /> : <Routes>
         <Route path="/" element={user ? <Home key={user.uid} user={user} /> : welcome} />
-        <Route path="/unirse/:code" element={<InvitationView key={pathname} user={user} login={access} />} />
+        <Route path="/unirse/:code" element={user ? <InvitationView key={`${pathname}:${user.uid}`} user={user} /> : welcome} />
         <Route path="/groups/new" element={user ? <CreateGroup key={user.uid} user={user} /> : welcome} />
         <Route path="/groups/:groupId" element={user ? <GroupView key={`${pathname}:${user.uid}`} user={user} /> : welcome} />
         <Route path="/groups/:groupId/draw" element={user ? <GroupView key={`${pathname}:${user.uid}`} user={user} draw /> : welcome} />

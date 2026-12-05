@@ -17,10 +17,10 @@ La copia inicial se preparó desde los commits `3a1088e` del [frontend original]
 
 ## Arquitectura y recorrido
 
-1. El navegador inicia sesión con Google mediante Firebase Auth y adjunta el ID token a las solicitudes privadas. El inicio muestra los grupos del usuario y distingue en gris los intercambios vencidos.
-2. El organizador crea un grupo con nombre, presupuesto máximo o aproximado, fecha de intercambio y descripción opcional. En la sala previa puede copiar la invitación y consultar la lista de integrantes. El enlace y el código abren la misma invitación.
+1. El navegador inicia sesión con Google mediante Firebase Auth y adjunta el ID token a las solicitudes privadas. El inicio muestra los grupos del usuario y distingue los grupos «Pendiente», «En curso» y «Finalizado», con los finalizados en gris.
+2. El organizador crea un grupo con nombre, presupuesto máximo o aproximado, fecha de intercambio y descripción opcional. En la sala previa puede copiar la invitación y consultar la lista de integrantes. Los demás integrantes ven el estado de espera. El enlace y el código abren la misma invitación después de iniciar sesión. El nombre de Google aparece precargado y se puede editar antes de unirse.
 3. El organizador abre el sorteo y elige entre sorteo directo y exclusiones recíprocas. La API valida la pertenencia y confirma las asignaciones en una transacción que también cierra la incorporación.
-4. El grupo sorteado muestra los días restantes, el deseo editable y los chats con el amigo invisible y el destinatario. La API filtra la identidad del remitente anónimo y autoriza la lectura de deseos y mensajes por asignación. La campana del encabezado y las tarjetas de chat del grupo indican los mensajes sin leer; al abrir y leer la conversación se actualizan ambos.
+4. Debajo del encabezado del grupo sorteado aparecen las tarjetas del destinatario y del amigo invisible, cada una con deseos y acceso a su chat. Siguen las conversaciones archivadas cuando existen y el contador de entrega. La API filtra la identidad del remitente anónimo y autoriza la lectura de deseos y mensajes por asignación. La campana del encabezado y las tarjetas de chat del grupo indican los mensajes sin leer; al abrir y leer la conversación se actualizan ambos.
 5. La fecha del intercambio se interpreta en la zona horaria del grupo. Los grupos anteriores siguen consultables. Si falta una fecha explícita de intercambio, se indica que está sin definir.
 
 El creador puede editar los datos del grupo y posponer una entrega vencida. La API valida permisos y fecha; para desplegar esta función, publicá primero la API y después el frontend compatible.
@@ -107,7 +107,7 @@ Usá [AGENTS.md](AGENTS.md) y la [plantilla del monorepo](.github/pull_request_t
 
 ### Navegación, privacidad y recuperación
 
-Las rutas internas conservan el destino durante el login, con acceso efectivo verificado por la API. Las invitaciones siguen mostrando el nombre del grupo y los nombres visibles. El hilo anónimo usa referencias acotadas a la cuenta y un alias. Los integrantes pueden hacer deducciones por el tamaño del grupo, las asignaciones recíprocas o lo que otros escriben.
+Las rutas internas conservan el destino durante el login, con acceso efectivo verificado por la API. La pantalla de invitación muestra el nombre del grupo y los nombres visibles después del login. El endpoint de vista previa conserva su contrato público. El hilo anónimo usa referencias acotadas a la cuenta y un alias. Los integrantes pueden hacer deducciones por el tamaño del grupo, las asignaciones recíprocas o lo que otros escriben.
 
 El sorteo y la remoción tienen controles transaccionales de rol y estado. El organizador puede reanudar un borrado interrumpido. La finalización por fecha es automática. La SPA comparte la comprobación de salud y muestra feedback de espera durante un arranque lento. Para desplegar este contrato, publicá primero la API y después la SPA. Probá con cuentas de prueba el acceso directo, la expiración y la recuperación tras una interrupción.
 

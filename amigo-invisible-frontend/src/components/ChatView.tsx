@@ -1,4 +1,4 @@
-import { errorText, useCalendarClock, useResource, useSlowOperation, useOperationSignal } from '../resource';
+import { errorText, useCalendarClock, useResource, useOperationSignal } from '../resource';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { getChats, getMessages, markChatRead, sendMessage, type Chat, type Message } from '../api/groups';
@@ -35,7 +35,6 @@ function Thread({ groupId, chat }: { groupId: string; chat: Chat }) {
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
-  const slow = useSlowOperation(sending);
   const startOperation = useOperationSignal();
   const version = useRef(0);
   const read = useRef<string | undefined>(undefined);
@@ -109,10 +108,13 @@ function Thread({ groupId, chat }: { groupId: string; chat: Chat }) {
   }
   return <div className="narrow chat-screen">
     <Back to={`/groups/${groupId}`}>Volver al grupo</Back>
-    <Heading title={chat.name} />
+    <Heading title={chat.name}>
+      {chat.role !== 'archive' && <p className="chat-subtitle">{chat.role === 'recipient'
+        ? 'Chat anónimo, no reveles quién sos' : 'Pedile pistas y adiviná quién es'}</p>}
+    </Heading>
     <section className="panel thread">
       {!messages ? <Loading error={error} /> : messages.length === 0 ? <p className="muted">Todavía no hay mensajes.</p> : null}
-      <ol className="messages" ref={scroll} role="log" aria-label="Mensajes" aria-live="polite" onScroll={(event) => {
+      <ol className="messages" ref={scroll} tabIndex={0} role="log" aria-label="Mensajes" aria-live="polite" onScroll={(event) => {
         const list = event.currentTarget;
         followEnd.current = list.scrollHeight - list.clientHeight - list.scrollTop < 48;
       }}>
@@ -132,7 +134,7 @@ function Thread({ groupId, chat }: { groupId: string; chat: Chat }) {
       {chat.role !== 'archive' && <form className="inline chat-form" onSubmit={submit}>
         <label className="sr-only" htmlFor="message">Mensaje</label>
         <textarea id="message" disabled={sending} rows={2} placeholder="Escribí un mensaje" value={text} maxLength={4000} onChange={(event) => setText(event.target.value)} />
-        <button className="button" aria-live="polite" disabled={sending || !text.trim()}>{slow ? 'Cargando… Esto puede tardar un poco.' : sending ? 'Enviando…' : 'Enviar'}</button>
+        <button className="button" aria-live="polite" disabled={sending || !text.trim()}>{sending ? 'Enviando…' : 'Enviar'}</button>
       </form>}
     </section>
   </div>;
