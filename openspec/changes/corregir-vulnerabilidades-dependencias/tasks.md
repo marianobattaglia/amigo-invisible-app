@@ -3,7 +3,7 @@
 ## 1. Diagnóstico
 
 - [ ] 1.1 Registrar versiones de Node/npm y comandos efectivos de Render y Vercel. Guardar auditorías completa y con `--omit=dev` de cada lockfile y mapear alertas a dependencias directas.
-- [ ] 1.2 Identificar el origen de `cache-dir` y revisar los cuatro scripts de instalación reportados por Vercel.
+- [x] 1.2 Identificar el origen de `cache-dir` y revisar los cuatro scripts de instalación reportados por Vercel.
 
 ## 2. Remediación
 
@@ -15,7 +15,7 @@
 
 - [x] 3.1 Ejecutar instalaciones limpias, lint y build del frontend, chequeos de sintaxis y arranque de la API, y comprobar `/health`.
 - [x] 3.2 Verificar con Firebase de desarrollo autenticación, acceso a Firestore, grupos, sorteos con exclusiones, auditoría operativa y chats.
-- [ ] 3.3 Validar el despliegue de la API y el build limpio del frontend en staging. Revisar logs, actualizar guías afectadas y registrar resultados y orden de despliegue en el PR.
+- [x] 3.3 Validar el despliegue de la API y el build limpio del frontend en staging. Revisar logs, actualizar guías afectadas y registrar resultados y orden de despliegue en el PR.
 
 
 ## Registro de verificación
@@ -43,3 +43,6 @@ En la verificación adicional, el fallo de concurrencia volvió a ocurrir. Una c
 El lockfile anterior, con Firebase Admin 13.4.0 y Firestore 7.11.3, pasó tres corridas de integración posteriores, dos con auditoría operativa. La rama actual usa Firebase Admin 14.5.1 y Firestore 9.4.1, y reprodujo el 500 intermitente. La comparación no identifica el componente exacto que lo causa. Se añadió un único reintento con una transacción nueva en el emulador para ese código y mensaje específicos. Las tres corridas posteriores pasaron con token efímero, incluyendo el sorteo concurrente, auditoría y rollback.
 
 El comando de instalación de Vercel registra Node y npm y elimina la variable de configuración inválida antes de ejecutar `npm ci`. La prueba local con ambas variantes de la variable inyectadas pasó sin el aviso de caché, con lint, build y pruebas del cliente HTTP.
+
+
+El PR #13 pasó CI y desplegó el commit `933c81a` en los previews de Vercel y Render. Vercel usó Node 26.13.1, npm 11.20.0 y el comando limpio del repositorio. La instalación informó cero vulnerabilidades y dejó de emitir los dos avisos de instalación investigados. Render usó Node 24.22.1, `npm ci` y `npm start`, e informó cero vulnerabilidades. El preview de la API respondió `ok: true` en `/health` y HTTP 204 al preflight del origen fijo de staging. La verificación autenticada se realizó con los emuladores y CI, dado que el smoke remoto existente apunta a las URLs fijas y se ejecuta desde main.
