@@ -199,7 +199,7 @@ function DrawView({ group, user }: { group: GroupDetail; user: User }) {
         </div>
         {restricted && <details className="panel">
           <summary>¿Cómo funcionan las exclusiones?</summary>
-          <p>Elegí dos personas que no puedan sacarse entre sí. Si elegís a Ana y Juan, Ana no puede sacar a Juan y Juan no puede sacar a Ana.</p>
+          <p>Elegí dos personas que no deban regalarse entre sí. Cada exclusión funciona en ambos sentidos. Si el sorteo queda sin solución, podés quitar una exclusión y volver a intentar.</p>
         </details>}
       </div>
       <section className="stack">

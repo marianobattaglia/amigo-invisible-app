@@ -4,7 +4,7 @@ API Express sobre Node.js y Firebase Admin. Firestore guarda grupos, participant
 
 ## Inicio local
 
-Necesitás Node.js y npm. Para trabajar junto con el frontend, usá Node.js 20.19+ de la rama 20 o 22.12+. Configurá Firestore en un proyecto Firebase de desarrollo y prepará credenciales de Admin con acceso a ese proyecto.
+Firebase Admin 14 requiere Node.js 22 o posterior. Para trabajar junto con el frontend, usá Node.js 22.12+ o 24 y npm. Configurá Firestore en un proyecto Firebase de desarrollo y prepará credenciales de Admin con acceso a ese proyecto.
 
 Desde este directorio:
 
@@ -93,7 +93,7 @@ Para pruebas con Firebase Emulator Suite, iniciá Auth y Firestore con un proyec
 
 ## Despliegue en Render
 
-Configurá un Web Service Node con `amigo-invisible-api` como Root Directory, `npm ci` como Build Command y `npm start` como Start Command. Usá `/health` para el health check. Render provee `PORT`; configurá las credenciales de Firebase de prueba y `CLIENT_ORIGIN` en su entorno. La base pública de Render se usa en `VITE_API_BASE_URL` del frontend. La configuración serverless de Vercel incluida en esta carpeta corresponde a la alternativa de despliegue anterior.
+Configurá un Web Service con Node.js 22 o posterior (preferentemente Node.js 24) y `amigo-invisible-api` como Root Directory, `npm ci` como Build Command y `npm start` como Start Command. Usá `/health` para el health check. Render provee `PORT`; configurá las credenciales de Firebase de prueba y `CLIENT_ORIGIN` en su entorno. La base pública de Render se usa en `VITE_API_BASE_URL` del frontend. La configuración serverless de Vercel incluida en esta carpeta corresponde a la alternativa de despliegue anterior.
 
 ## Mantenimiento
 

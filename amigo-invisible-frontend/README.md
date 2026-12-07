@@ -14,6 +14,10 @@ cp env.example .env
 npm run dev
 ```
 
+El manifiesto fija las aprobaciones de scripts de instalación por versión para npm que aplica `allowScripts`. Al actualizar Firebase Util, SWC, esbuild o protobufjs, revisá sus scripts y actualizá sus aprobaciones antes de verificar con `npm ci` y `npm run build`. El override de gRPC se limita a Firestore y puede retirarse cuando Firebase incluya una versión corregida.
+
+Vercel instala con `npm ci` según `vercel.json` y registra las versiones de Node y npm. El comando quita `npm_config_cache_dir` de la instalación porque npm desconoce esa clave. La opción de caché válida es `npm_config_cache`.
+
 Antes de iniciar Vite, completá `.env` con la configuración de la aplicación web de Firebase y la URL correspondiente de la API. La SPA abre en `http://localhost:5173` por defecto.
 
 | Variable | Uso |

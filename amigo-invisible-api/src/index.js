@@ -164,6 +164,17 @@ app.get('/notifications', route(async (req, res) => {
   res.json(entries.flat().sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
 }));
 
+async function runWriteTransaction(write) {
+  try {
+    return await db.runTransaction(write);
+  } catch (error) {
+    // The emulator can invalidate a transaction while two roster writes contend.
+    if (!process.env.FIRESTORE_EMULATOR_HOST || error.code !== 3 ||
+        !error.message?.includes('Transaction is invalid or closed.')) throw error;
+    return db.runTransaction(write);
+  }
+}
+
 // A receipt and its effect commit together. Unkeyed requests retain the legacy contract.
 async function writeOnce(req, scope, input, write, authorizeReplay) {
   const key = req.get('Idempotency-Key');
@@ -171,7 +182,7 @@ async function writeOnce(req, scope, input, write, authorizeReplay) {
   const digest = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
   const receipt = key && db.collection('operationReceipts').doc(digest([req.user.uid, scope, key]));
   const fingerprint = digest(input);
-  return db.runTransaction(async (tx) => {
+  return runWriteTransaction(async (tx) => {
     if (receipt) {
       const saved = await tx.get(receipt);
       if (saved.exists) {
@@ -281,7 +292,7 @@ app.get('/groups/:groupId/status', route(async (req, res) => {
 app.post('/groups/:groupId/participants', route(async (req, res) => {
   const group = groupRef(req.params.groupId);
   const entry = participantRef(group, req.user.uid);
-  const joined = await db.runTransaction(async (tx) => {
+  const joined = await runWriteTransaction(async (tx) => {
     const data = await readGroup(group, tx);
     if ((await tx.get(entry)).exists) return false;
     if (drawn(data) || expired(data)) throw new HttpError(409, 'La incorporación a este grupo está cerrada.');

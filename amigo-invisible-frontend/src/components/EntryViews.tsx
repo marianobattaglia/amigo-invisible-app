@@ -198,7 +198,7 @@ export function InvitationView({ user }: { user: User }) {
       {preview.data.alreadyMember ? <Link className="button full" to={`/groups/${code}`}>Abrir grupo</Link>
         : preview.data.closed ? <p className="panel">{preview.data.closed}</p>
         : <form className="panel stack" onSubmit={submit}>
-          <label htmlFor="invite-name">Tu nombre <small>(opcional)</small></label>
+          <label htmlFor="invite-name">Tu nombre</label>
           <input id="invite-name" data-reveal-on-keyboard="" value={name} onChange={(event) => setName(event.target.value)} placeholder="Nombre visible" autoComplete="name" maxLength={100} />
           <button className="button" aria-live="polite" disabled={pending}>{slow ? 'Cargando… Esto puede tardar un poco.' : pending ? 'Uniéndote…' : 'Unirme al grupo'}</button>
         </form>}
