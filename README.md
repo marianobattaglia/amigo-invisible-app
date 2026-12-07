@@ -32,7 +32,7 @@ La interfaz es mobile-first y usa paneles en escritorio. [La guía del frontend]
 
 ### Entorno local con emuladores
 
-Este recorrido usa datos de prueba en Firebase Emulator Suite y evita conectarse a un proyecto Firebase real. Necesitás Node.js 20.19+ de la rama 20, 22.12+ o 24, npm y Java instalado para el emulador de Firestore. Usá Node 24 si Firebase CLI advierte que tu versión de Node no es compatible.
+Este recorrido usa datos de prueba en Firebase Emulator Suite y evita conectarse a un proyecto Firebase real. Necesitás Node.js 22.12+ o 24, npm y Java instalado para el emulador de Firestore. Usá Node 24 si Firebase CLI advierte que tu versión de Node no es compatible.
 
 1. Instalá las dependencias de cada aplicación con `npm ci` en `amigo-invisible-api` y en `amigo-invisible-frontend`. Creá sus archivos `.env` desde `env.example` solo si aún no existen; no sobrescribas una configuración existente.
 2. Para este ejemplo, configurá en `amigo-invisible-api/.env`:
@@ -84,7 +84,7 @@ Conectá ambos proveedores a `marianobattaglia/amigo-invisible-app` y elegí la 
 | Servicio | Directorio raíz | Configuración |
 | --- | --- | --- |
 | Frontend en Vercel | `amigo-invisible-frontend` | Vite, `npm ci`, `npm run build`, salida `dist`. La reescritura a `index.html` permite abrir rutas de la SPA directamente. |
-| API en Render | `amigo-invisible-api` | Web Service Node, `npm ci` para instalar, `npm start` para arrancar y `/health` como ruta de salud. |
+| API en Render | `amigo-invisible-api` | Web Service Node 22 o posterior (Node 24 recomendado), `npm ci` para instalar, `npm start` para arrancar y `/health` como ruta de salud. |
 
 El entorno de prueba usa [Vercel](https://amigo-invisible-app-mb.vercel.app), [Render](https://amigo-invisible-app-api.onrender.com/health) y el proyecto Firebase `amigo-invisible-app-7d8b0`. Firebase Auth tiene Google habilitado y autoriza el dominio de Vercel. Render almacena la credencial Admin en `FIREBASE_SERVICE_ACCOUNT` y permite el origen de Vercel mediante `CLIENT_ORIGIN`.
 
