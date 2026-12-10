@@ -16,6 +16,7 @@ trap 'kill "$pid" 2>/dev/null || true' EXIT
 for _ in {1..30}; do
   if curl -fsS "$TEST_API_ORIGIN/health" >/dev/null 2>&1; then
     node test/emulator.integration.js
+    node test/digest.emulator.js
     exit
   fi
   sleep 1

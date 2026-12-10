@@ -12,7 +12,7 @@ export type Group = {
   isDrawDone: boolean;
 };
 export type Participant = { uid: string; name: string };
-export type GroupDetail = Group & { ownerId: string; viewerId?: string; participants: Participant[] };
+export type GroupDetail = Group & { ownerId: string; dailyDigestEnabled?: boolean; viewerId?: string; participants: Participant[] };
 export type Invitation = { name: string; names: string[]; closed: string | null; alreadyMember: boolean };
 export type Wish = { own: string; recipient: string };
 export type Chat = { id: string; name: string; role: 'secret' | 'recipient' | 'archive' };
@@ -34,7 +34,8 @@ const body = (method: string, value: object) => ({ method, body: JSON.stringify(
 export const getGroups = (signal?: AbortSignal) => request<Group[]>('/groups', { signal });
 export const getGroup = (id: string, signal?: AbortSignal) => request<GroupDetail>(`${url(id)}?view=private`, { signal });
 export const createGroup = (value: GroupCreateBody, signal?: AbortSignal) => request<{ id: string }>('/groups', { ...body('POST', value), signal });
-export const updateGroup = (id: string, value: Partial<Omit<GroupCreateBody, 'ownerName'>>, signal?: AbortSignal) => request<Group>(url(id), { ...body('PATCH', value), signal });
+export type GroupUpdateBody = Partial<Omit<GroupCreateBody, 'ownerName'> & { dailyDigestEnabled: boolean }>;
+export const updateGroup = (id: string, value: GroupUpdateBody, signal?: AbortSignal) => request<Group>(url(id), { ...body('PATCH', value), signal });
 export const getInvitation = (code: string, signal?: AbortSignal) => request<Invitation>(`/invitations/${encodeURIComponent(code)}`, { signal });
 export const joinGroup = (code: string, name: string, signal?: AbortSignal) => request<{ id: string }>(`${url(code)}/participants`, { ...body('POST', { name }), signal });
 export const drawGroup = (id: string, exclusions: [string, string][], signal?: AbortSignal) => request<unknown>(`${url(id)}/draw`, { ...body('POST', { exclusions }), signal });

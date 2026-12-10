@@ -131,3 +131,7 @@ El workflow opcional **Staging preview readiness** usa la versión de confianza 
 Usá previews del servicio de staging de Render y del proyecto web de staging. El workflow verifica la aplicación oficial de Render, la URL exacta del preview del PR y el estado del bot de Vercel para el proyecto de staging. La verificación de Vercel no necesita acceder al preview protegido. Los previews de Render pueden heredar las variables del servicio base. Los proyectos de producción quedan fuera de la comprobación.
 
 El control previo no usa credenciales de Firebase. El smoke test autenticado sigue siendo manual mientras no se configure el aislamiento para previews y una política OIDC independiente.
+
+## Despliegue del resumen diario
+
+Desplegá primero la API que recibe la preferencia del organizador y después el frontend que muestra el interruptor. Configurá el Cron Job de Render para staging, comprobá el envío a una cuenta de prueba y repetí la configuración para producción cuando esté validado. La [guía operativa de la API](amigo-invisible-api/docs/resumen-diario-mensajes.md) detalla el horario UTC, las credenciales y cómo pausar el envío.

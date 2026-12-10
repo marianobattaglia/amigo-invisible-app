@@ -103,3 +103,7 @@ El workflow **Security checks** ejecuta lint, build y las pruebas del cliente HT
 La ejecución manual **Staging smoke test** comprueba la entrega de HTML para un enlace directo en la web de staging. Las pruebas de acceso autenticado del mismo workflow se ejecutan contra la API de staging.
 
 El control opcional de previews por PR comprueba el estado del despliegue de staging que publica Vercel para el commit del PR. Los previews conservan su protección de acceso.
+
+## Resumen diario por correo
+
+El organizador puede activar o desactivar **Enviar resumen diario por correo** desde **Editar grupo**. La opción empieza apagada, incluidos los grupos anteriores. Actualizá primero la API para que acepte esta preferencia.

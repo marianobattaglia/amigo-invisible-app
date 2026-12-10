@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import { createHash, randomUUID } from 'node:crypto';
+import { chatThreads, opaque } from './chat-threads.js';
 import { db, adminAuth } from './firebase.js';
 import { performance } from 'node:perf_hooks';
 import { calendarDays, matchParticipants } from './exchange.js';
@@ -229,12 +230,16 @@ app.post('/groups', route(async (req, res) => {
 app.patch('/groups/:groupId', route(async (req, res) => {
   const group = groupRef(req.params.groupId);
   const input = req.body;
-  const allowed = ['name', 'description', 'budget', 'budgetType', 'exchangeDate', 'timeZone'];
+  const allowed = ['name', 'description', 'budget', 'budgetType', 'exchangeDate', 'timeZone', 'dailyDigestEnabled'];
   if (!input || typeof input !== 'object' || Array.isArray(input) || !Object.keys(input).length || Object.keys(input).some((key) => !allowed.includes(key))) throw new HttpError(400, 'Revisá los campos del grupo.');
   const result = await db.runTransaction(async (tx) => {
     const data = await organizer(group, req.user.uid, tx, 'Solo quien organiza puede editar el grupo.');
     const fields = {};
     const updates = {};
+    if ('dailyDigestEnabled' in input) {
+      if (typeof input.dailyDigestEnabled !== 'boolean') fields.dailyDigestEnabled = 'Elegí si querés activar el resumen diario.';
+      else updates.dailyDigestEnabled = input.dailyDigestEnabled;
+    }
     if ('name' in input) {
       updates.name = clean(input.name);
       if (!updates.name || updates.name.length > 100) fields.name = 'Ingresá un nombre de hasta 100 caracteres.';
@@ -263,7 +268,7 @@ app.patch('/groups/:groupId', route(async (req, res) => {
     }
     if (Object.keys(fields).length) throw new HttpError(400, 'Revisá los campos del grupo.', fields);
     if (Object.keys(updates).length) tx.update(group, updates);
-    return summary(group.id, { ...data, ...updates });
+    return { ...summary(group.id, { ...data, ...updates }), dailyDigestEnabled: (updates.dailyDigestEnabled ?? data.dailyDigestEnabled) === true };
   });
   res.json(result);
 }));
@@ -272,16 +277,18 @@ app.get('/groups/:groupId', route(async (req, res) => {
   const group = groupRef(req.params.groupId);
   const data = await member(group, req.user.uid);
   const roster = await group.collection('participants').get();
+  const digestPreference = data.ownerId === req.user.uid ? { dailyDigestEnabled: data.dailyDigestEnabled === true } : {};
   if (req.query.view === 'private') {
     const rosterId = (uid) => opaque(group.id, 'roster', uid);
     return res.json({
       ...summary(group.id, data),
+      ...digestPreference,
       ownerId: rosterId(data.ownerId),
       viewerId: rosterId(req.user.uid),
       participants: roster.docs.map((doc) => ({ uid: rosterId(doc.id), name: participant(doc).name })),
     });
   }
-  res.json({ ...summary(group.id, data), ownerId: data.ownerId, participants: roster.docs.map(participant) });
+  res.json({ ...summary(group.id, data), ...digestPreference, ownerId: data.ownerId, participants: roster.docs.map(participant) });
 }));
 
 app.get('/groups/:groupId/status', route(async (req, res) => {
@@ -343,27 +350,14 @@ async function directions(group, uid) {
   return { outgoing: out.data(), incoming: incoming.docs[0].data() };
 }
 
-// Scope public chat identifiers to the viewer and role.
-const opaque = (...parts) => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
-
 async function conversation(group, uid) {
   await member(group, uid);
   const { incoming, outgoing } = await directions(group, uid);
-  const reciprocal = incoming.giverId === outgoing.receiverId;
-  const legacy = (assignment) => [assignment.giverId, assignment.receiverId].sort().join('_');
-  const thread = (assignment, role) => ({
-    id: opaque(group.id, uid, role),
-    otherId: role === 'incoming' ? assignment.giverId : assignment.receiverId,
-    otherRole: role === 'incoming' ? 'outgoing' : 'incoming',
-    ref: group.collection('chats').doc(assignment.chatId || `directed-${opaque(assignment.giverId, assignment.receiverId)}`),
-    history: !assignment.chatId && !reciprocal ? group.collection('chats').doc(legacy(assignment)) : null,
-  });
+  const threads = chatThreads(group, uid, incoming, outgoing);
   return {
-    outgoing: { ...thread(outgoing, 'outgoing'), name: participant(await participantRef(group, outgoing.receiverId).get()).name, role: 'recipient' },
-    incoming: { ...thread(incoming, 'incoming'), name: 'Mi amigo invisible', role: 'secret' },
-    archive: reciprocal && !incoming.chatId && !outgoing.chatId
-      ? { id: opaque(group.id, uid, 'archive'), ref: group.collection('chats').doc(legacy(incoming)), name: 'Historial compartido', role: 'archive' }
-      : null,
+    outgoing: { ...threads.outgoing, name: participant(await participantRef(group, outgoing.receiverId).get()).name, role: 'recipient' },
+    incoming: { ...threads.incoming, name: 'Mi amigo invisible', role: 'secret' },
+    archive: threads.archive,
   };
 }
 

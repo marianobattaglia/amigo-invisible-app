@@ -58,8 +58,8 @@ Las rutas de grupos requieren `Authorization: Bearer <idToken>` de Firebase Auth
 | `GET /ops/groups/:groupId/draw-audit` | Auditoría operativa de solo lectura. Requiere la credencial operativa del entorno. |
 | `GET /groups` | Grupos del usuario autenticado. |
 | `POST /groups` | `name`, `ownerName`, `budget` positivo, `budgetType` (`maximum` o `approximate`), `exchangeDate` (YYYY-MM-DD), `timeZone` IANA y `description` opcional. Devuelve 201 con `id`. |
-| `GET /groups/:groupId` | Resumen, integrantes, organizador y estado de sorteo para miembros. |
-| `PATCH /groups/:groupId` | Solo el creador. Actualiza parcialmente `name`, `description`, `budget`, `budgetType` o `exchangeDate`; para un grupo sin zona se envía `timeZone` al fijar fecha. Valida los campos y exige fecha igual o posterior a hoy en la zona del grupo. Devuelve el resumen actualizado o 400 con errores por campo. |
+| `GET /groups/:groupId` | Resumen, integrantes, organizador y estado de sorteo para miembros. El organizador recibe también `dailyDigestEnabled` (por defecto `false`). |
+| `PATCH /groups/:groupId` | Solo el creador. Actualiza parcialmente `name`, `description`, `budget`, `budgetType` `exchangeDate` o el booleano `dailyDigestEnabled`; para un grupo sin zona se envía `timeZone` al fijar fecha. Valida los campos y exige fecha igual o posterior a hoy en la zona del grupo. Devuelve el resumen actualizado con `dailyDigestEnabled` o 400 con errores por campo. |
 | `GET /groups/:groupId/status` | Estado del grupo para miembros. |
 | `GET /invitations/:code` | Nombre del grupo, nombres visibles, estado de incorporación y pertenencia de la cuenta si hay sesión. |
 | `POST /groups/:groupId/participants` | Nombre visible opcional. La identidad viene del token. Devuelve 201 al ingresar y 200 si ya era miembro. |
@@ -148,3 +148,7 @@ npx --yes firebase-tools@14 emulators:exec --project demo-amigo-invisible --conf
 Para la ejecución manual desde GitHub Actions, `test/staging-smoke.mjs` solicita a IAM que firme tres tokens de Firebase para cuentas de prueba, los intercambia por ID tokens y llama a `test/deployed-smoke.mjs`, que verifica acceso y reintentos con tres cuentas ficticias. Al terminar, elimina las cuentas temporales mediante sus propios ID tokens. La identidad de CI solo tiene permiso para firmar en su propia cuenta de servicio de staging. La autenticación federada no usa claves JSON. El resultado registra el intervalo de prueba y deja la verificación de los registros de plataforma como paso separado.
 
 El control opcional de previews por PR verifica `/health` en despliegues de staging identificados por commit y publicados por la integración de Render en GitHub. La comprobación autenticada conserva el workflow manual.
+
+## Resumen diario de mensajes
+
+El Cron Job de Render ejecuta `npm run digest:send`. Consultá la [guía del resumen diario](docs/resumen-diario-mensajes.md) para configurar Gmail OAuth, el horario, staging y los reintentos.
