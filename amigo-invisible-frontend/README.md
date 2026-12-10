@@ -103,3 +103,7 @@ El workflow **Security checks** ejecuta lint, build y las pruebas del cliente HT
 La ejecución manual **Staging smoke test** comprueba la entrega de HTML para un enlace directo en la web de staging. Las pruebas de acceso autenticado del mismo workflow se ejecutan contra la API de staging.
 
 El control opcional de previews por PR comprueba el estado del despliegue de staging que publica Vercel para el commit del PR. Los previews conservan su protección de acceso.
+
+## Hora de los mensajes
+
+El organizador puede cambiar **Mostrar hora de los mensajes** en **Editar grupo → Chats**. La preferencia empieza activa en todos los grupos y se aplica a sus integrantes cuando abren o recargan un chat. Los separadores de fecha permanecen visibles. Desplegá primero la API que permite guardar la preferencia.

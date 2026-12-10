@@ -58,8 +58,8 @@ Las rutas de grupos requieren `Authorization: Bearer <idToken>` de Firebase Auth
 | `GET /ops/groups/:groupId/draw-audit` | Auditoría operativa de solo lectura. Requiere la credencial operativa del entorno. |
 | `GET /groups` | Grupos del usuario autenticado. |
 | `POST /groups` | `name`, `ownerName`, `budget` positivo, `budgetType` (`maximum` o `approximate`), `exchangeDate` (YYYY-MM-DD), `timeZone` IANA y `description` opcional. Devuelve 201 con `id`. |
-| `GET /groups/:groupId` | Resumen, integrantes, organizador y estado de sorteo para miembros. |
-| `PATCH /groups/:groupId` | Solo el creador. Actualiza parcialmente `name`, `description`, `budget`, `budgetType` o `exchangeDate`; para un grupo sin zona se envía `timeZone` al fijar fecha. Valida los campos y exige fecha igual o posterior a hoy en la zona del grupo. Devuelve el resumen actualizado o 400 con errores por campo. |
+| `GET /groups/:groupId` | Resumen, integrantes, organizador y estado de sorteo para miembros. Incluye el booleano `showChatMessageTime`, que vale `true` si el grupo aún no guardó una preferencia. |
+| `PATCH /groups/:groupId` | Solo el creador. Actualiza parcialmente `name`, `description`, `budget`, `budgetType`, `exchangeDate` o el booleano `showChatMessageTime`; para un grupo sin zona se envía `timeZone` al fijar fecha. Valida los campos y exige fecha igual o posterior a hoy en la zona del grupo. Devuelve el resumen actualizado o 400 con errores por campo. |
 | `GET /groups/:groupId/status` | Estado del grupo para miembros. |
 | `GET /invitations/:code` | Nombre del grupo, nombres visibles, estado de incorporación y pertenencia de la cuenta si hay sesión. |
 | `POST /groups/:groupId/participants` | Nombre visible opcional. La identidad viene del token. Devuelve 201 al ingresar y 200 si ya era miembro. |
@@ -67,7 +67,7 @@ Las rutas de grupos requieren `Authorization: Bearer <idToken>` de Firebase Auth
 | `GET /groups/:groupId/assignments` | Nombre del destinatario propio para un miembro sorteado. |
 | `GET /groups/:groupId/wishes` | Texto del deseo propio y del destinatario. |
 | `PUT /groups/:groupId/wishes` | Guarda `text` en el deseo propio. El texto vacío lo borra. |
-| `GET /groups/:groupId/chats` | Hilos del usuario con `id` opaco, `name` y `role` (`secret`, `recipient` y, si corresponde, `archive`). |
+| `GET /groups/:groupId/chats` | Hilos del usuario con `id` opaco, `name` y `role` (`secret`, `recipient` y, si corresponde, `archive`), junto con `showChatMessageTime` para la presentación. Los timestamps se siguen guardando y devolviendo en la API de mensajes. |
 | `GET /groups/:groupId/chats/:chatId/messages` | Mensajes con `id`, `text`, `mine` y marca temporal ISO. |
 | `POST /groups/:groupId/chats/:chatId/messages` | `text` de hasta 4000 caracteres. Remitente determinado por el token. Los archivos históricos son de solo lectura. |
 | `GET /notifications` | Chats propios con mensajes sin leer, nombre de grupo y etiqueta de rol. |

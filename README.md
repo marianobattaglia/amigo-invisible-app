@@ -131,3 +131,7 @@ El workflow opcional **Staging preview readiness** usa la versión de confianza 
 Usá previews del servicio de staging de Render y del proyecto web de staging. El workflow verifica la aplicación oficial de Render, la URL exacta del preview del PR y el estado del bot de Vercel para el proyecto de staging. La verificación de Vercel no necesita acceder al preview protegido. Los previews de Render pueden heredar las variables del servicio base. Los proyectos de producción quedan fuera de la comprobación.
 
 El control previo no usa credenciales de Firebase. El smoke test autenticado sigue siendo manual mientras no se configure el aislamiento para previews y una política OIDC independiente.
+
+## Configuración visual de chats
+
+En **Editar grupo → Chats**, el organizador puede mostrar u ocultar la hora de los mensajes para todos los integrantes. Los grupos existentes muestran la hora hasta que el organizador cambie la preferencia. La API sigue guardando y devolviendo los timestamps de los mensajes. Desplegá primero la API y después el frontend para habilitar el guardado desde la interfaz.
