@@ -87,11 +87,14 @@ async function organizer(group, uid, transaction, message) {
   return data;
 }
 
+const showChatMessageTime = (data) => data.showChatMessageTime !== false;
+
 function summary(id, data) {
   return {
     id, name: data.name, budget: data.budget ?? null, budgetType: data.budgetType ?? null,
     exchangeDate: data.exchangeDate ?? null, timeZone: data.timeZone ?? null,
     description: data.description ?? '', isDrawDone: drawn(data),
+    showChatMessageTime: showChatMessageTime(data),
   };
 }
 
@@ -229,12 +232,16 @@ app.post('/groups', route(async (req, res) => {
 app.patch('/groups/:groupId', route(async (req, res) => {
   const group = groupRef(req.params.groupId);
   const input = req.body;
-  const allowed = ['name', 'description', 'budget', 'budgetType', 'exchangeDate', 'timeZone'];
+  const allowed = ['name', 'description', 'budget', 'budgetType', 'exchangeDate', 'timeZone', 'showChatMessageTime'];
   if (!input || typeof input !== 'object' || Array.isArray(input) || !Object.keys(input).length || Object.keys(input).some((key) => !allowed.includes(key))) throw new HttpError(400, 'Revisá los campos del grupo.');
   const result = await db.runTransaction(async (tx) => {
     const data = await organizer(group, req.user.uid, tx, 'Solo quien organiza puede editar el grupo.');
     const fields = {};
     const updates = {};
+    if ('showChatMessageTime' in input) {
+      if (typeof input.showChatMessageTime !== 'boolean') fields.showChatMessageTime = 'Elegí si querés mostrar la hora de los mensajes.';
+      else updates.showChatMessageTime = input.showChatMessageTime;
+    }
     if ('name' in input) {
       updates.name = clean(input.name);
       if (!updates.name || updates.name.length > 100) fields.name = 'Ingresá un nombre de hasta 100 caracteres.';
@@ -347,7 +354,7 @@ async function directions(group, uid) {
 const opaque = (...parts) => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 
 async function conversation(group, uid) {
-  await member(group, uid);
+  const data = await member(group, uid);
   const { incoming, outgoing } = await directions(group, uid);
   const reciprocal = incoming.giverId === outgoing.receiverId;
   const legacy = (assignment) => [assignment.giverId, assignment.receiverId].sort().join('_');
@@ -359,6 +366,7 @@ async function conversation(group, uid) {
     history: !assignment.chatId && !reciprocal ? group.collection('chats').doc(legacy(assignment)) : null,
   });
   return {
+    showMessageTime: showChatMessageTime(data),
     outgoing: { ...thread(outgoing, 'outgoing'), name: participant(await participantRef(group, outgoing.receiverId).get()).name, role: 'recipient' },
     incoming: { ...thread(incoming, 'incoming'), name: 'Mi amigo invisible', role: 'secret' },
     archive: reciprocal && !incoming.chatId && !outgoing.chatId
@@ -368,8 +376,8 @@ async function conversation(group, uid) {
 }
 
 app.get('/groups/:groupId/chats', route(async (req, res) => {
-  const { incoming, outgoing, archive } = await conversation(groupRef(req.params.groupId), req.user.uid);
-  res.json([incoming, outgoing, archive].filter(Boolean).map(({ id, name, role }) => ({ id, name, role })));
+  const { incoming, outgoing, archive, showMessageTime } = await conversation(groupRef(req.params.groupId), req.user.uid);
+  res.json([incoming, outgoing, archive].filter(Boolean).map(({ id, name, role }) => ({ id, name, role, showChatMessageTime: showMessageTime })));
 }));
 
 function projectMessage(doc, uid) {

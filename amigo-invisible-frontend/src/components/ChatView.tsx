@@ -193,7 +193,7 @@ function Thread({ groupId, chat }: { groupId: string; chat: Chat }) {
               {!message.mine && <ChatAvatar chat={chat} />}
               <div className="message-bubble">
                 <LinkedText text={message.text} />
-                {day && <time className="message-time" dateTime={message.timestamp}>{messageTime.format(date)}</time>}
+                {day && chat.showChatMessageTime !== false && <time className="message-time" dateTime={message.timestamp}>{messageTime.format(date)}</time>}
               </div>
             </li>
           </Fragment>

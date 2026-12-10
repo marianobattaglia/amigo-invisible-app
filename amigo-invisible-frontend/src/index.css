@@ -169,6 +169,8 @@ input[aria-invalid=true], textarea[aria-invalid=true] { border-color: var(--berr
 }
 .tag.warm { background: var(--gold); }
 fieldset { margin: 0; }
+.group-chat-settings { min-inline-size: 0; border: 0; padding: 0; }
+.group-chat-settings legend { padding: 0; margin-bottom: .25rem; }
 .draw-modes { border: 0; padding: 0; min-inline-size: 0; }
 .draw-modes legend { padding: 0; margin-bottom: .75rem; }
 .option { display: flex; align-items: center; gap: .5rem; padding: .55rem .65rem; min-height: 44px; border-radius: .65rem; background: #f1f4eb; cursor: pointer; overflow-wrap: anywhere; }

@@ -3,7 +3,7 @@ import { useCallback, useRef, useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import type { User } from 'firebase/auth';
 import { ApiError } from '../api/client';
-import { drawGroup, getChats, getGroup, getWishes, saveWish, updateGroup, type Chat, type GroupDetail, type Participant, type GroupCreateBody } from '../api/groups';
+import { drawGroup, getChats, getGroup, getWishes, saveWish, updateGroup, type Chat, type GroupDetail, type Participant, type GroupUpdateBody } from '../api/groups';
 import { IncognitoIcon } from './IncognitoIcon';
 import { useNotifications } from '../notificationContext';
 import { budgetLabel, exchangeLabel, remainingDays, currentZone, today } from '../exchange';
@@ -41,17 +41,20 @@ function EditGroup({ group, refresh }: { group: GroupDetail; refresh: () => void
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const changes: Partial<Omit<GroupCreateBody, 'ownerName'>> = {};
+    const changes: GroupUpdateBody = {};
     const name = String(form.get('name') ?? '').trim();
     const description = String(form.get('description') ?? '').trim();
-    const budget = Number(form.get('budget'));
-    const budgetType = form.get('budgetType') as GroupCreateBody['budgetType'];
+    const budgetText = String(form.get('budget') ?? '');
+    const budget = budgetText ? Number(budgetText) : null;
+    const budgetType = form.get('budgetType');
     const date = String(form.get('exchangeDate') ?? '');
-    if (!name || !Number.isFinite(budget) || budget <= 0) return setError('Ingresá un nombre y un monto positivo.');
+    if (!name || (budget !== null && (!Number.isFinite(budget) || budget <= 0))) return setError('Ingresá un nombre y un monto positivo.');
     if (name !== group.name) changes.name = name;
     if (description !== group.description) changes.description = description;
-    if (budget !== group.budget) changes.budget = budget;
-    if (budgetType !== group.budgetType) changes.budgetType = budgetType;
+    if (budget !== null && budget !== group.budget) changes.budget = budget;
+    if ((budgetType === 'maximum' || budgetType === 'approximate') && budgetType !== group.budgetType) changes.budgetType = budgetType;
+    const showTime = form.has('showChatMessageTime');
+    if (showTime !== (group.showChatMessageTime !== false)) changes.showChatMessageTime = showTime;
     if (date !== (group.exchangeDate ?? '')) {
       const zone = group.timeZone || currentZone();
       if (!date || date < today(zone)) return setError('Elegí hoy o una fecha futura.');
@@ -72,10 +75,14 @@ function EditGroup({ group, refresh }: { group: GroupDetail; refresh: () => void
       <form className="stack" onSubmit={submit}>
         <h2 id="edit-group-title">Editar grupo</h2>
         <label htmlFor="edit-name">Nombre del grupo</label><input id="edit-name" name="name" defaultValue={group.name} maxLength={100} required />
-        <label htmlFor="edit-budget">Monto</label><input id="edit-budget" name="budget" type="number" min="0.01" step="any" defaultValue={group.budget ?? ''} required />
-        <label htmlFor="edit-type">Modalidad</label><select id="edit-type" name="budgetType" defaultValue={group.budgetType ?? 'maximum'}><option value="maximum">Máximo</option><option value="approximate">Aproximado</option></select>
+        <label htmlFor="edit-budget">Monto</label><input id="edit-budget" name="budget" type="number" min="0.01" step="any" defaultValue={group.budget ?? ''} required={group.budget !== null} />
+        <label htmlFor="edit-type">Modalidad</label><select id="edit-type" name="budgetType" defaultValue={group.budgetType ?? ''}>{group.budgetType === null && <option value="">Sin modalidad</option>}<option value="maximum">Máximo</option><option value="approximate">Aproximado</option></select>
         <label htmlFor="edit-date">Fecha de entrega</label><input id="edit-date" name="exchangeDate" type="date" defaultValue={group.exchangeDate ?? ''} />
         <label htmlFor="edit-description">Descripción</label><textarea id="edit-description" name="description" maxLength={2000} defaultValue={group.description} />
+        <fieldset className="group-chat-settings">
+          <legend>Chats</legend>
+          <label className="inline"><input type="checkbox" name="showChatMessageTime" defaultChecked={group.showChatMessageTime !== false} /> Mostrar hora de los mensajes</label>
+        </fieldset>
         <Notice error={error} /><div className="inline"><button type="button" className="button white" disabled={pending} onClick={() => dialog.current?.close()}>Cancelar</button><button className="button" disabled={pending}>{pending ? 'Guardando…' : 'Guardar'}</button></div>
       </form>
     </dialog></>;

@@ -120,6 +120,29 @@ assert.ok(!(await api(receiverThread, guest)).data[0].senderId);
 assert.equal((await api(receiverThread, outsider)).status, 404);
 assert.equal((await api(`${group}/chats/${role(guestChats, 'recipient').id}/messages`, guest)).data.length, 0);
 assert.deepEqual((await api(group + '/assignments', guest)).data, { receiver: { name: owner.name } });
+assert.equal((await api(group + '?view=private', owner)).data.showChatMessageTime, true);
+assert.ok([...ownerChats, ...guestChats].every((chat) => chat.showChatMessageTime === true));
+assert.equal((await api(group, guest, 'PATCH', { showChatMessageTime: false })).status, 403);
+const invalidPreference = await api(group, owner, 'PATCH', { showChatMessageTime: 'false' });
+assert.equal(invalidPreference.status, 400);
+assert.ok(invalidPreference.data.fields.showChatMessageTime);
+const originalMessages = (await api(receiverThread, guest)).data;
+assert.equal((await api(group, owner, 'PATCH', { showChatMessageTime: false })).data.showChatMessageTime, false);
+for (const participant of [owner, guest]) {
+  const view = await api(group + '/chats', participant);
+  assert.equal(view.data.length, 2);
+  assert.ok(view.data.every((chat) => chat.showChatMessageTime === false));
+}
+assert.equal((await api(group + '?view=private', owner)).data.showChatMessageTime, false);
+assert.deepEqual((await api(receiverThread, guest)).data, originalMessages);
+const hiddenMessage = await api(senderThread, owner, 'POST', { text: 'Hora oculta' });
+assert.equal(hiddenMessage.status, 201);
+assert.ok(Number.isFinite(Date.parse(hiddenMessage.data.timestamp)));
+assert.equal((await api(group, owner, 'PATCH', { showChatMessageTime: true })).data.showChatMessageTime, true);
+assert.equal((await api(group + '?view=private', owner)).data.showChatMessageTime, true);
+assert.ok((await api(group + '/chats', guest)).data.every((chat) => chat.showChatMessageTime === true));
+assert.equal((await api(receiverThread, guest)).data.find(({ id }) => id === hiddenMessage.data.id).timestamp, hiddenMessage.data.timestamp);
+
 const base = `http://${firestoreHost}/v1/projects/${project}/databases/(default)/documents`;
 const direct = await fetch(`${base}/groups/${id}/assignments/${owner.localId}`, { headers: { Authorization: `Bearer ${guest.idToken}` } });
 assert.equal(direct.status, 403);
@@ -143,6 +166,10 @@ assert.equal(legacyChats.length, 3);
 const history = `/groups/ABC123-${testRun}/chats/${role(legacyChats, 'archive').id}/messages`;
 assert.equal((await api(history, guest)).data[0].text, 'Mensaje anterior');
 assert.equal((await api(history, guest, 'POST', { text: 'Bloqueado' })).status, 405);
+assert.equal(role(legacyChats, 'archive').showChatMessageTime, true);
+assert.equal((await api(`/groups/${legacy.id}`, owner, 'PATCH', { showChatMessageTime: false })).status, 200);
+assert.equal(role((await api(`/groups/${legacy.id}/chats`, guest)).data, 'archive').showChatMessageTime, false);
+
 assert.equal((await api(`/groups/${legacy.id}`, owner, 'PATCH', { exchangeDate: '2099-12-24', timeZone: 'America/Argentina/Buenos_Aires' })).status, 200);
 assert.equal((await api(`/groups/${legacy.id}`, owner)).data.timeZone, 'America/Argentina/Buenos_Aires');
 assert.equal((await api(history, guest)).data[0].text, 'Mensaje anterior');
